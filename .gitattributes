@@ -1,0 +1,5 @@
+*.bat text eol=crlf
+*.pyw text
+*.html text
+*.txt text
+*.ico binary

@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>DE-Sniper</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314213a'/%3E%3Cpath d='M32 8l7 17 17 7-17 7-7 17-7-17-17-7 17-7z' fill='%232fb5a5'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23f2c14e'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0b1220; --panel:#14213a; --panel2:#1a2a46; --raise:#20335a;
+  --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+  --text:#e6edf6; --muted:#8b9bb3; --dim:#5d6f8a;
+  --accent:#2fb5a5; --accent-hi:#3fd0be; --accent-ink:#06201d;
+  --gold:#f2c14e; --silver:#c5cdd8; --copper:#d4874f;
+  --pos:#338ced; --neg:#eb6263; --good:#53c556; --warn:#fbb315; --bad:#eb6263;
+  --grid:#24365a; --axis:#3a5078;
+  --r:14px;
+  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{min-height:100vh;background:
+  radial-gradient(900px 420px at 85% -120px,rgba(47,181,165,.13),transparent 70%),
+  radial-gradient(700px 380px at -10% -80px,rgba(51,140,237,.10),transparent 70%),var(--bg)}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:22px 26px 120px}
+.muted{color:var(--muted)} .dim{color:var(--dim)}
+.num{font-variant-numeric:tabular-nums}
+i.g{color:var(--gold);font-style:normal} i.s{color:var(--silver);font-style:normal} i.c{color:var(--copper);font-style:normal}
+
+/* Kopf */
+header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.logo{width:44px;height:44px;flex:none;filter:drop-shadow(0 4px 14px rgba(47,181,165,.35))}
+.brand h1{margin:0;font-size:22px;letter-spacing:.2px;font-weight:700}
+.brand p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.head-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--panel);
+  border:1px solid var(--line);font-size:12.5px;color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.dot.ok{background:var(--good);box-shadow:0 0 0 3px rgba(83,197,86,.15)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px rgba(251,179,21,.15)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 3px rgba(235,98,99,.15)}
+.select{appearance:none;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b9bb3' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 11px center;
+  border:1px solid var(--line2);border-radius:10px;padding:7px 30px 7px 12px;font-size:13.5px;cursor:pointer}
+.iconbtn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);cursor:pointer;
+  display:grid;place-items:center;color:var(--muted);transition:.15s}
+.iconbtn:hover{color:var(--text);background:var(--panel2)}
+.iconbtn.spin svg{animation:spin .8s linear infinite}
+.updbtn{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;
+  font-weight:700;border:1px solid rgba(251,179,21,.45);background:rgba(251,179,21,.13);color:var(--warn);white-space:nowrap}
+.updbtn:hover{background:rgba(251,179,21,.22)}
+.updnotes{max-height:220px;overflow:auto;white-space:pre-wrap;font-size:13px;color:var(--muted);margin-top:8px;
+  padding:10px 12px;border-radius:10px;background:var(--raise)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Tabs */
+.tabs{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--panel);border:1px solid var(--line);margin-bottom:18px}
+.tab{border:0;background:none;padding:8px 18px;border-radius:9px;cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+.tab.on{background:var(--raise);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+
+/* Karten */
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.card h2{margin:0 0 4px;font-size:15px;font-weight:650}
+.card .sub{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.kpi{padding:16px 18px}
+.kpi .lab{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:600}
+.kpi .val{font-size:27px;font-weight:700;margin-top:6px;line-height:1.1}
+.kpi .hint{font-size:12.5px;color:var(--muted);margin-top:5px}
+.kpi.accent{border-color:rgba(47,181,165,.35);background:linear-gradient(180deg,rgba(47,181,165,.14),var(--panel) 75%)}
+.up{color:var(--good)} .down{color:var(--bad)}
+.progress{height:7px;border-radius:99px;background:rgba(255,255,255,.07);margin-top:9px;overflow:hidden}
+.progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-hi));transition:width .4s}
+
+.banner{display:flex;gap:12px;align-items:flex-start;padding:13px 16px;border-radius:12px;margin-bottom:14px;font-size:14px;
+  background:rgba(251,179,21,.09);border:1px solid rgba(251,179,21,.3)}
+.banner.bad{background:rgba(235,98,99,.09);border-color:rgba(235,98,99,.35)}
+.banner b{display:block;margin-bottom:2px}
+
+/* Einstellungen */
+.controls{display:flex;gap:28px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.ctl{display:flex;align-items:center;gap:14px}
+.ctl .lab{font-size:13.5px;font-weight:600}
+.ctl .lab small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+input[type=range]{-webkit-appearance:none;width:210px;height:6px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--p,30%),rgba(255,255,255,.1) var(--p,30%));outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid var(--accent);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.pill{min-width:52px;text-align:center;padding:4px 10px;border-radius:8px;background:var(--raise);font-weight:700}
+.switch{position:relative;display:inline-block;vertical-align:middle;width:40px;height:23px;flex:none;cursor:pointer}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;border-radius:99px;background:rgba(255,255,255,.12);transition:.2s}
+.switch span:before{content:"";position:absolute;width:17px;height:17px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.switch input:checked+span{background:var(--accent)}
+.switch input:checked+span:before{transform:translateX(17px)}
+.switch input:disabled+span{opacity:.35;cursor:not-allowed}
+
+/* Baender */
+.bands{width:100%;border-collapse:separate;border-spacing:0 6px;margin-top:-6px}
+.bands th{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600;text-align:left;padding:0 10px 2px}
+.bands td{background:rgba(255,255,255,.025);padding:10px;vertical-align:middle;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.bands td:first-child{border-left:1px solid var(--line);border-radius:11px 0 0 11px;padding-left:14px}
+.bands td:last-child{border-right:1px solid var(--line);border-radius:0 11px 11px 0;padding-right:14px;text-align:right}
+.bands tr.off td{opacity:.42}
+.bands tr.off td:first-child{opacity:1}
+.lvl{font-weight:700;font-size:15px}
+.lvl small{display:block;font-weight:400;color:var(--dim);font-size:11.5px}
+.wert{cursor:help;border-bottom:1px dotted var(--dim)}
+.maxp{display:inline-block;padding:5px 11px;border-radius:9px;background:rgba(242,193,78,.08);border:1px solid rgba(242,193,78,.28);font-weight:700;font-size:15px}
+.was{display:block;font-size:11.5px;margin-top:4px;color:var(--muted)}
+.was.chg{color:var(--warn)}
+.bar{display:flex;align-items:center;gap:10px}
+.bar .track{width:110px;height:8px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;flex:none}
+.bar .track span{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--pos);transition:width .3s}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:var(--bg)}
+.step button{width:30px;height:32px;border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:17px}
+.step button:hover{background:var(--panel2);color:var(--text)}
+.step input{width:50px;height:32px;border:0;background:transparent;text-align:center;font-weight:700;outline:none}
+
+.mats{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.mat{display:inline-flex;gap:8px;align-items:center;padding:6px 11px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:13px}
+.mat .k{width:8px;height:8px;border-radius:2px;transform:rotate(45deg)}
+.k.staub{background:#c8b99a} .k.essenz{background:#9887ef} .k.splitter{background:#338ced}
+
+/* Aktionsleiste */
+.actionbar{position:fixed;left:0;right:0;bottom:0;padding:14px 26px;background:rgba(11,18,32,.86);backdrop-filter:blur(10px);border-top:1px solid var(--line2);z-index:5}
+.actionbar .in{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:18px}
+.actionbar .sum{font-size:14px}
+.actionbar .sum b{font-size:16px}
+.actionbar .sum small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.primary{margin-left:auto;display:inline-flex;align-items:center;gap:10px;border:0;border-radius:12px;padding:13px 22px;font-weight:700;font-size:15px;
+  background:linear-gradient(180deg,var(--accent-hi),var(--accent));color:var(--accent-ink);cursor:pointer;box-shadow:0 6px 22px rgba(47,181,165,.35);transition:.15s}
+.primary:hover{transform:translateY(-1px);box-shadow:0 8px 26px rgba(47,181,165,.45)}
+.primary:disabled{opacity:.5;cursor:wait;transform:none}
+.ghost{border:1px solid var(--line2);background:var(--panel);border-radius:11px;padding:10px 18px;cursor:pointer;font-weight:600}
+
+/* Bilanz */
+.charts{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
+svg text{font-family:inherit}
+.tablewrap{max-height:360px;overflow:auto;margin-top:6px}
+table.data{width:100%;border-collapse:collapse;font-size:13.5px}
+table.data th{position:sticky;top:0;background:var(--panel2);text-align:right;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);padding:8px 10px;font-weight:600}
+table.data td{text-align:right;padding:8px 10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+table.data th:first-child,table.data td:first-child{text-align:left}
+.goal{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.gold-in{display:inline-flex;align-items:center;gap:6px}
+.gold-in input{width:74px;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--line2);background:var(--bg);text-align:right;font-weight:700;font-size:15px;outline:none}
+.gold-in input:focus{border-color:var(--accent)}
+.cut{display:block;font-size:11.5px;margin-top:4px;color:var(--warn)}
+.modal input.big{width:120px;height:44px;font-size:22px;font-weight:700;text-align:right;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);outline:none}
+.goal input{width:70px;padding:4px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);text-align:right}
+
+/* Tooltip, Modal, Toast */
+#tip{position:fixed;pointer-events:none;z-index:20;background:#0d1729;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:12.5px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .12s;max-width:280px}
+#tip .t{font-weight:700;margin-bottom:5px;font-size:13px}
+#tip .r{display:flex;justify-content:space-between;gap:18px;color:var(--muted)}
+#tip .r b{color:var(--text);font-weight:600}
+.modal{position:fixed;inset:0;background:rgba(3,7,15,.65);backdrop-filter:blur(4px);display:none;place-items:center;z-index:30}
+.modal.on{display:grid}
+.modal .box{width:440px;background:var(--panel2);border:1px solid var(--line2);border-radius:16px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal h3{margin:0 0 8px;font-size:18px}
+.modal p{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.5}
+.modal .btns{display:flex;gap:10px;justify-content:flex-end}
+.modal .primary{margin:0}
+#toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);opacity:0;transition:.25s;z-index:40;
+  background:#0f2b28;border:1px solid rgba(47,181,165,.5);color:var(--text);padding:12px 18px;border-radius:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;gap:10px;align-items:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.err{background:#2d1416;border-color:rgba(235,98,99,.55)}
+.foot{margin-top:22px;font-size:12px;color:var(--dim);text-align:center}
+/* Addons */
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:99px;background:var(--warn);color:#1b1300;font-size:11px;font-weight:800}
+.addons{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.addon{display:flex;gap:16px;align-items:flex-start}
+.addon .pic{width:64px;height:64px;border-radius:14px;flex:none;background:var(--raise) center/cover;border:1px solid var(--line2);display:grid;place-items:center;font-weight:800;font-size:22px;color:var(--accent)}
+.addon h3{margin:0;font-size:16px}
+.addon p{margin:4px 0 10px;color:var(--muted);font-size:13px;line-height:1.45}
+.addon .ver{font-size:12.5px;color:var(--muted);margin-bottom:12px}
+.addon .ver b{color:var(--text);font-weight:600}
+.addon .btns{display:flex;gap:8px;flex-wrap:wrap}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;margin-left:8px;vertical-align:2px}
+.status.aktuell{background:rgba(83,197,86,.12);color:var(--good)}
+.status.update{background:rgba(251,179,21,.13);color:var(--warn)}
+.status.fehlt{background:rgba(235,98,99,.13);color:var(--bad)}
+.status.unbekannt{background:rgba(255,255,255,.07);color:var(--muted)}
+.small{padding:8px 14px;font-size:13.5px;border-radius:10px;box-shadow:none;margin:0}
+.ghost.small{padding:7px 13px}
+.hidden{display:none!important}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fd0be"/><stop offset="1" stop-color="#1f8f84"/></linearGradient></defs>
+      <rect width="64" height="64" rx="15" fill="#14213a" stroke="rgba(255,255,255,.1)"/><path d="M32 8l7 17 17 7-17 7-7 17-7-17-17-7 17-7z" fill="url(#lg)"/><circle cx="32" cy="32" r="5" fill="#f2c14e"/></svg>
+    <div class="brand"><h1>DE-Sniper</h1><p>Grüne Rüstung kaufen, am Salvager entzaubern, Mats verkaufen</p></div>
+    <div class="head-right">
+      <button class="updbtn hidden" id="upd" title="Neue Version installieren"></button>
+      <select id="char" class="select" title="Charakter"></select>
+      <span class="chip" id="chipPreis"><span class="dot"></span><span>Preise …</span></span>
+      <span class="chip" id="chipWow"><span class="dot"></span><span>WoW …</span></span>
+      <button class="iconbtn" id="reload" title="Neu laden" aria-label="Neu laden"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="targets">Targets</button>
+    <button class="tab" data-tab="bilanz">Bilanz</button>
+    <button class="tab" data-tab="addons">Addons <span class="badge hidden" id="addonBadge"></span></button>
+  </div>
+
+  <div id="banner"></div>
+
+  <!-- TARGETS -->
+  <section id="v-targets">
+    <div class="grid4">
+      <div class="card kpi"><div class="lab">Items pro Lauf</div><div class="val num" id="kItems">–</div><div class="hint" id="kItemsH">&nbsp;</div></div>
+      <div class="card kpi"><div class="lab">Höchstens ausgeben</div><div class="val" id="kSpend">–</div><div class="hint" id="kSpendH">&nbsp;</div></div>
+      <div class="card kpi accent"><div class="lab">Erwarteter Gewinn</div><div class="val up" id="kProfit">–</div><div class="hint" id="kProfitH">mindestens, wenn alles zum Max-Preis gekauft wird</div></div>
+      <div class="card kpi"><div class="lab">Gold jetzt</div><div class="val" id="kGold">–</div><div class="hint" id="kGoldH">&nbsp;</div><div class="progress hidden" id="kGoalBar"><span></span></div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="controls">
+        <div class="ctl">
+          <div class="lab">Sicherheitsabstand<small>Max-Preis = Mats-Wert minus diesen Anteil, auf volle Silber gerundet</small></div>
+          <input type="range" id="marge" min="5" max="40" step="1">
+          <span class="pill num" id="margeV">8 %</span>
+        </div>
+        <div class="ctl">
+          <div class="lab">Startgold<small>So viel setzt du pro Lauf ein · leer = Stück von Hand</small></div>
+          <span class="gold-in"><input id="budget" inputmode="numeric" placeholder="–"><i class="g">g</i></span>
+          <button class="ghost small hidden" id="budgetMine"></button>
+        </div>
+        <div class="ctl">
+          <label class="switch"><input type="checkbox" id="salv"><span></span></label>
+          <div class="lab">Am Arcane Salvager entzaubern<small>+50 % Chance auf 1 Extra-Staub oder -Essenz</small></div>
+        </div>
+        <div class="ctl" id="skipCtl">
+          <label class="switch"><input type="checkbox" id="skip"><span></span></label>
+          <div class="lab">Schwache Items überspringen<small id="skipSub">kommen auf die Skip-Liste von ForeverForge</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Level-Bänder · grüne Rüstung</h2>
+      <p class="sub">Benötigtes Level wie im ForeverForge-Filter. Waffen fehlen absichtlich: die kosten im AH fast immer mehr, als ihre Mats wert sind.</p>
+      <table class="bands">
+        <thead><tr><th style="width:58px">An</th><th>Level</th><th>Mats-Wert</th><th>Max-Preis</th><th>Gewinn pro Item</th><th id="thStueck">Stück</th><th style="text-align:right">bis zu</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Mat-Preise</h2>
+      <p class="sub" id="matsSub">&nbsp;</p>
+      <div class="mats" id="mats"></div>
+    </div>
+  </section>
+
+  <!-- BILANZ -->
+  <section id="v-bilanz" class="hidden">
+    <div class="grid4">
+      <div class="card kpi accent"><div class="lab">Gold-Plus · 14 Tage</div><div class="val" id="bNet">–</div><div class="hint">echter Goldstand · Mats auf Lager zählen noch nicht</div></div>
+      <div class="card kpi"><div class="lab">Mats verkauft</div><div class="val" id="bSold">–</div><div class="hint" id="bSoldH">&nbsp;</div></div>
+      <div class="card kpi"><div class="lab">Gekauft laut TSM</div><div class="val" id="bBuy">–</div><div class="hint" id="bBuyH">&nbsp;</div></div>
+      <div class="card kpi"><div class="lab">Gold jetzt</div><div class="val" id="bGold">–</div>
+        <div class="goal">Sparziel <input id="goal" inputmode="numeric" placeholder="z. B. 100"> g</div>
+        <div class="progress hidden" id="bGoalBar"><span></span></div></div>
+    </div>
+    <div class="charts">
+      <div class="card"><h2>Gold-Plus pro Tag</h2><p class="sub">Wie sich dein Gold am Tagesende verändert hat. Blau = Plus, Rot = Minus (z. B. Items gekauft, Mats noch nicht verkauft).</p><div id="chNet"></div></div>
+      <div class="card"><h2>Gold am Tagesende</h2><p class="sub" id="chGoldSub">&nbsp;</p><div id="chGold"></div></div>
+    </div>
+    <div class="card"><h2>Alle Tage</h2>
+      <div class="tablewrap"><table class="data"><thead><tr><th>Tag</th><th>Mats verkauft</th><th>Erlös</th><th>Items gekauft (TSM)</th><th>Bezahlt (TSM)</th><th>Gold-Plus</th><th>Gold am Ende</th></tr></thead><tbody id="ledger"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ADDONS -->
+  <section id="v-addons" class="hidden">
+    <div class="card" style="margin-bottom:14px">
+      <h2>Die Addons für diese Methode</h2>
+      <p class="sub" id="addonSub" style="margin-bottom:0">&nbsp;</p>
+    </div>
+    <div class="addons" id="addonList"></div>
+  </section>
+
+  <div class="foot">Keine KI · liest nur Dateien aus deinem WoW-Ordner · schreibt nur die Level-Bänder im ForeverForge-Sniper · online nur für Updates und Addon-Downloads<span id="ver"></span></div>
+</div>
+
+<div class="actionbar" id="actionbar"><div class="in">
+  <div class="sum" id="sum"><b>–</b><small>&nbsp;</small></div>
+  <button class="primary" id="write"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>In ForeverForge schreiben</button>
+</div></div>
+
+<div class="modal" id="modal"><div class="box">
+  <h3 id="mTitle">WoW ist offen</h3>
+  <p id="mText"></p>
+  <div class="btns"><button class="ghost" id="mNo">Abbrechen</button><button class="primary" id="mYes">Ja</button></div>
+</div></div>
+<div class="modal" id="startModal"><div class="box">
+  <h3>Mit wie viel Gold startest du?</h3>
+  <p>So viel setzt du pro Lauf ein. Das Tool verteilt es auf die Level-Bänder und lässt 1g für Salvager und Gebühren übrig. Ändern kannst du es jederzeit oben bei „Startgold“.</p>
+  <p style="margin-bottom:22px"><span class="gold-in"><input id="startIn" class="big" inputmode="numeric"><i class="g" style="font-size:20px">g</i></span>
+    <span class="muted" id="startHint" style="margin-left:10px"></span></p>
+  <div class="btns"><button class="ghost" id="startNo">Stück selbst einstellen</button><button class="primary" id="startYes">Übernehmen</button></div>
+</div></div>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+let S = null;               // letzter Zustand vom Server
+let pending = null;
+
+// ---------- Helfer
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function coins(c){
+  if (c == null) return '<span class="dim">?</span>';
+  c = Math.round(c); const neg = c < 0; c = Math.abs(c);
+  const g = Math.floor(c/10000), s = Math.floor(c%10000/100), k = c%100, p = [];
+  if (g) p.push(`${g}<i class="g">g</i>`);
+  if (s || (!g && !k)) p.push(`${g ? String(s).padStart(2,"0") : s}<i class="s">s</i>`);
+  if (k && !g) p.push(`${s ? String(k).padStart(2,"0") : k}<i class="c">c</i>`);
+  return (neg ? "−" : "") + p.join(" ");
+}
+const coinsTxt = c => coins(c).replace(/<[^>]+>/g, "");
+function ago(ts){
+  if (!ts) return "nie";
+  const m = (Date.now()/1000 - ts)/60;
+  if (m < 1) return "gerade eben";
+  if (m < 60) return `vor ${Math.round(m)} Min`;
+  if (m < 48*60) return `vor ${Math.round(m/60)} Std`;
+  return `vor ${Math.round(m/1440)} Tagen`;
+}
+const dayLabel = d => d.slice(8,10) + "." + d.slice(5,7) + ".";
+async function api(path, body){
+  const r = await fetch(path, {method:"POST", headers:{"X-Token":TOKEN, "Content-Type":"application/json"}, body:JSON.stringify(body||{})});
+  return r.json();
+}
+function toast(html, err){
+  const t = $("toast"); t.innerHTML = html; t.className = err ? "on err" : "on";
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = err ? "err" : "", err ? 7000 : 4500);
+}
+const tip = $("tip");
+function showTip(e, html){ tip.innerHTML = html; tip.style.opacity = 1; moveTip(e); }
+function moveTip(e){
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.style.opacity = 0;
+
+// ---------- Laden
+async function load(){
+  $("reload").classList.add("spin");
+  try {
+    const st = await api("/api/state");
+    if (st.version) $("ver").textContent = " · Version " + st.version;
+    if (st.cfg) { S = st; renderAll(); }
+    else { S = Object.assign(S || {}, {fehler: st.fehler, fehler_titel: "Interner Fehler – bitte Screenshot an den Ersteller"}); renderBanner(); }
+  }
+  catch(e){ toast("Programm antwortet nicht. Fenster schließen und neu starten.", true); }
+  $("reload").classList.remove("spin");
+}
+function uiPayload(){
+  return {
+    marge_prozent: +$("marge").value, salvager: $("salv").checked,
+    startgold: parseInt($("budget").value.replace(/\D/g, "")) || 0, skip_schwache: $("skip").checked,
+    baender: S.cfg.baender.map((b, i) => ({aktiv: $("on"+i).checked, stueck: +($("q"+i).value || 0)}))
+  };
+}
+function recompute(){
+  clearTimeout(pending);
+  pending = setTimeout(async () => {
+    const st = await api("/api/compute", uiPayload());
+    if (st.fehler && !st.rows) return;
+    Object.assign(S, {rows: st.rows, summe: st.summe, cfg: st.cfg, preise: st.preise, budget: st.budget});
+    updateRows(); updateSummary();
+  }, 70);
+}
+
+// ---------- Zeichnen
+function renderAll(){
+  renderHeader(); renderBanner();
+  $("marge").value = S.cfg.marge_prozent; setMargeLabel();
+  $("salv").checked = !!S.cfg.salvager;
+  $("budget").value = S.cfg.startgold || "";
+  $("skip").checked = !!S.cfg.skip_schwache; $("skip").disabled = S.skip_liste == null;
+  $("skipSub").textContent = S.skip_liste == null ? "Skip-Liste von ForeverForge nicht gefunden (einmal den Sniper öffnen)"
+    : "Itemlevel zu niedrig für ihr Band · Skip-Liste gilt für alle Sniper-Targets";
+  const mine = S.gold_jetzt && Math.floor(S.gold_jetzt[0] / 10000);
+  $("budgetMine").textContent = `= mein Gold (${mine}g)`; $("budgetMine").classList.toggle("hidden", !mine);
+  renderRows(); updateRows(); updateSummary(); renderMats(); renderBilanz();
+  if (S.rows && S.cfg.startgold == null) askStartgold();
+}
+function askStartgold(){
+  const mine = S.gold_jetzt && Math.floor(S.gold_jetzt[0] / 10000);
+  $("startIn").value = mine ? Math.max(1, mine) : "";
+  $("startHint").textContent = mine ? `du hast gerade ${mine}g` : "";
+  $("startModal").classList.add("on"); setTimeout(() => $("startIn").select(), 50);
+}
+async function setStartgold(v){
+  $("startModal").classList.remove("on");
+  $("budget").value = v || "";
+  await api("/api/startgold", {startgold: v}); S.cfg.startgold = v; recompute();
+}
+function renderHeader(){
+  const sel = $("char");
+  sel.innerHTML = (S.chars || []).map(c => `<option value="${esc(c.ordner)}" ${c.ordner === S.cfg.charakter_ordner ? "selected" : ""}>${esc(c.name)} · ${esc(c.realm)}${c.fraktion ? " · " + esc(c.fraktion) : ""}</option>`).join("");
+  const age = S.preise_stand ? (Date.now()/1000 - S.preise_stand)/3600 : 999;
+  $("chipPreis").innerHTML = `<span class="dot ${age < 6 ? "ok" : age < 48 ? "warn" : "bad"}"></span><span>Preise ${ago(S.preise_stand)}</span>`;
+  $("chipWow").innerHTML = S.wow ? `<span class="dot warn"></span><span>WoW offen</span>` : `<span class="dot"></span><span>WoW zu</span>`;
+}
+function renderBanner(){
+  const b = $("banner"); let h = "";
+  if (S.fehler) h = `<div class="banner bad"><div><b>${esc(S.fehler_titel || "Daten nicht lesbar")}</b>${esc(S.fehler)}</div></div>`;
+  else if (S.preise_stand && (Date.now()/1000 - S.preise_stand) > 48*3600)
+    h = `<div class="banner"><div><b>Die Mat-Preise sind ${ago(S.preise_stand)}.</b>Im Spiel den Auktionator öffnen, Scan abwarten, ausloggen, dann hier neu laden.</div></div>`;
+  else if (S.ohne_verkaeufe)
+    h = `<div class="banner"><div><b>Noch keine eigenen Mat-Verkäufe in TradeSkillMaster.</b>Bis dahin rechnet das Tool mit dem Tiefstpreis aus dem Scan minus 10 %. Sobald du ein paar Mats verkauft hast, nimmt es deine echten Preise.</div></div>`;
+  b.innerHTML = h;
+}
+function renderRows(){
+  if (!S.rows) { $("rows").innerHTML = `<tr><td colspan="7"><div class="empty">Keine Daten</div></td></tr>`; return; }
+  $("rows").innerHTML = S.rows.map((r, i) => `
+    <tr id="row${i}">
+      <td><label class="switch"><input type="checkbox" id="on${i}" ${r.aktiv ? "checked" : ""} ${r.wert ? "" : "disabled"}><span></span></label></td>
+      <td><div class="lvl">${r.von}–${r.bis}<small>Itemlevel ${r.von+5}–${r.bis+5}</small></div></td>
+      <td><span class="wert num" id="w${i}"></span></td>
+      <td><span class="maxp num" id="m${i}"></span><span class="was" id="was${i}"></span></td>
+      <td><div class="bar"><div class="track"><span id="bar${i}"></span></div><span class="num up" id="g${i}"></span></div></td>
+      <td><div class="step"><button data-d="-1" data-i="${i}" aria-label="weniger">−</button><input id="q${i}" class="num" value="${r.hoechst ?? r.stueck}" inputmode="numeric"><button data-d="1" data-i="${i}" aria-label="mehr">+</button></div><span class="cut" id="cut${i}"></span></td>
+      <td class="num" id="t${i}"></td>
+    </tr>`).join("");
+  S.rows.forEach((r, i) => {
+    $("on"+i).onchange = recompute;
+    $("q"+i).oninput = () => { $("q"+i).value = $("q"+i).value.replace(/\D/g, "").slice(0,3); recompute(); };
+    const w = $("w"+i);
+    w.onmousemove = e => showTip(e, `<div class="t">Lvl ${r.von}–${r.bis} gibt beim Entzaubern</div>` +
+      (S.rows[i].mats || []).map(m => `<div class="r"><span>${m.chance} % ${esc(m.name)}</span><b>${m.menge}</b></div>`).join("") +
+      `<div class="r" style="margin-top:6px"><span>Durchschnitt nach 5 % AH-Gebühr${S.cfg.salvager ? ", mit Salvager" : ""}${S.itemdb ? ", über alle grünen Rüstungen in diesem Band" : ""}</span></div>` +
+      (S.rows[i].schwach_ids && S.rows[i].schwach_ids.length && S.rows[i].skip
+        ? `<div class="r"><span>${S.rows[i].schwach_ids.length} schwache Items (Itemlevel zu niedrig) kommen auf die Skip-Liste und zählen hier nicht mit</span></div>`
+        : S.rows[i].schwach ? `<div class="r"><span>${S.rows[i].schwach} % davon bringen weniger als den Max-Preis – im Schnitt schon eingerechnet</span></div>` : ""));
+    w.onmouseleave = hideTip;
+  });
+  document.querySelectorAll(".step button").forEach(b => b.onclick = () => {
+    const q = $("q"+b.dataset.i), step = +q.value >= 50 ? 10 : +q.value >= 10 ? 5 : 1;
+    q.value = Math.max(0, Math.min(999, (+q.value || 0) + step * +b.dataset.d)); recompute();
+  });
+}
+function updateRows(){
+  if (!S.rows) return;
+  const maxG = Math.max(1, ...S.rows.filter(r => r.gewinn).map(r => r.gewinn));
+  S.rows.forEach((r, i) => {
+    const row = $("row"+i); if (!row) return;
+    const active = $("on"+i).checked && r.max, n = r.stueck;
+    row.classList.toggle("off", !active || n === 0);
+    $("cut"+i).textContent = active && S.budget && n < r.hoechst ? (n ? `Gold reicht für ${n}` : "Gold reicht nicht") : "";
+    $("w"+i).innerHTML = coins(r.wert);
+    $("m"+i).innerHTML = coins(r.max);
+    $("g"+i).innerHTML = r.gewinn != null ? "+" + coins(r.gewinn) : "";
+    $("bar"+i).style.width = (r.gewinn ? Math.max(4, r.gewinn / maxG * 100) : 0) + "%";
+    $("t"+i).innerHTML = active && n ? coins(r.max * n) : '<span class="dim">–</span>';
+    const now = (S.im_spiel || {})[`${r.von}-${r.bis}`], was = $("was"+i);
+    if (!r.wert) { was.textContent = "keine Mat-Preise im Scan"; was.className = "was chg"; }
+    else if (!active || !n) { was.textContent = now ? "wird entfernt" : ""; was.className = now ? "was chg" : "was"; }
+    else if (!now) { was.textContent = "neu"; was.className = "was chg"; }
+    else if (now.max !== r.max || now.stueck !== n) { was.innerHTML = `im Spiel: ${coinsTxt(now.max)} × ${now.stueck}`; was.className = "was chg"; }
+    else { was.textContent = "steht so im Spiel"; was.className = "was"; }
+  });
+}
+function updateSummary(){
+  const s = S.summe || {items:0, einsatz:0, gewinn:0, baender:0};
+  $("kItems").textContent = s.items;
+  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff schafft ~180–190`;
+  $("kSpend").innerHTML = coins(s.einsatz);
+  const gold = S.gold_jetzt && S.gold_jetzt[0];
+  const B = S.budget;
+  $("thStueck").textContent = B ? "Stück (höchstens)" : "Stück";
+  if (B) $("kSpendH").innerHTML = `von ${B.gold}g Startgold · ${coins(B.reserve)} bleiben für ${S.cfg.salvager ? "Salvager und " : ""}Gebühren`;
+  else $("kSpendH").innerHTML = gold != null ? (s.einsatz > gold ? `<span class="down">mehr als dein Gold (${coins(gold)})</span>` : `bleiben ${coins(gold - s.einsatz)} übrig`) : "&nbsp;";
+  if (B && !s.items) $("kItemsH").innerHTML = `<span class="down">Startgold reicht für kein Item</span>`;
+  $("kProfit").innerHTML = "+" + coins(s.gewinn);
+  $("kProfitH").innerHTML = S.cfg.salvager && s.items && s.gewinn < 7000
+    ? `<span class="down">deckt kaum den Salvager (~70s) · mehr Startgold oder ohne Salvager</span>`
+    : "mindestens, wenn alles zum Max-Preis gekauft wird";
+  $("sum").innerHTML = `<b>${s.items} Items · höchstens ${coins(s.einsatz)} · ca. +${coins(s.gewinn)}</b><small>${s.baender} Level-Bänder · ${S.andere_targets || 0} andere Sniper-Targets bleiben unverändert</small>`;
+}
+function setMargeLabel(){
+  const v = +$("marge").value; $("margeV").textContent = v + " %";
+  $("marge").style.setProperty("--p", ((v - 5) / 35 * 100) + "%");
+}
+function renderMats(){
+  const used = new Set();
+  (S.rows || []).forEach(r => r.aktiv && (r.mats || []).forEach(m => used.add(m.name)));
+  const list = (S.preise || []).filter(p => used.has(p.name));
+  const quelle = {verkauft: "so viel hast du zuletzt im Schnitt wirklich bekommen", tief: "Tiefstpreis (liegt unter deinen letzten Verkäufen)", geschaetzt: "noch keine eigenen Verkäufe: Tiefstpreis minus 10 %"};
+  $("mats").innerHTML = list.map(p => `<span class="mat" title="${quelle[p.quelle] || ""} · Tiefstpreis im Scan ${coinsTxt(p.tief)} (${ago(p.t)})"><span class="k ${p.art}"></span>${esc(p.name)} <b class="num">${coins(p.preis)}</b>${p.quelle === "verkauft" && p.tief > p.preis ? ` <s class="num dim">${coins(p.tief)}</s>` : ""}</span>`).join("") || '<span class="muted">–</span>';
+  $("matsSub").textContent = `Gerechnet wird mit dem, was du in den letzten 7 Tagen wirklich bekommen hast (Schnitt deiner Verkäufe, neuere zählen mehr), höchstens dem Tiefstpreis aus dem Scan (${ago(S.preise_stand)}). Durchgestrichen: Tiefstpreis. Gezeigt: was deine aktiven Bänder ergeben.`;
+}
+function renderGold(){
+  const g = S.gold_jetzt, goal = +(S.cfg.sparziel_gold || 0) * 10000;
+  $("kGold").innerHTML = $("bGold").innerHTML = g ? coins(g[0]) : "–";
+  const pct = g && goal ? Math.min(100, g[0] / goal * 100) : 0;
+  $("kGoldH").innerHTML = goal ? `${Math.round(pct)} % von ${coins(goal)} Sparziel` : (g ? `Stand ${ago(g[1])}` : "&nbsp;");
+  for (const id of ["kGoalBar", "bGoalBar"]) { $(id).classList.toggle("hidden", !goal); $(id).firstElementChild.style.width = pct + "%"; }
+  $("goal").value = S.cfg.sparziel_gold || "";
+}
+
+// ---------- Bilanz
+function renderBilanz(){
+  renderGold();
+  const L = S.bilanz || [];
+  const buy = L.reduce((a, r) => a + r.buy, 0), sold = L.reduce((a, r) => a + r.mat, 0);
+  const net = L.reduce((a, r) => a + (r.plus || 0), 0), sign = v => v >= 0 ? "+" : "";
+  $("bBuy").innerHTML = coins(buy); $("bBuyH").textContent = L.reduce((a, r) => a + r.n_buy, 0) + " Items · TSM zählt Sniper-Käufe teils doppelt";
+  $("bSold").innerHTML = coins(sold); $("bSoldH").textContent = L.reduce((a, r) => a + r.n_mat, 0) + " Mats";
+  $("bNet").innerHTML = L.some(r => r.plus != null) ? `<span class="${net >= 0 ? "up" : "down"}">${sign(net)}${coins(net)}</span>` : "–";
+  $("ledger").innerHTML = L.slice().reverse().map(r => `<tr><td>${dayLabel(r.tag)}</td><td>${r.n_mat}</td><td>${coins(r.mat)}</td><td>${r.n_buy}</td><td>${coins(r.buy)}</td>
+    <td class="${(r.plus || 0) >= 0 ? "up" : "down"}">${r.plus != null ? sign(r.plus) + coins(r.plus) : ""}</td><td>${r.gold != null ? coins(r.gold) : ""}</td></tr>`).join("")
+    || `<tr><td colspan="7"><div class="empty">Noch keine TSM-Daten für diesen Charakter</div></td></tr>`;
+  drawNet(L.filter(r => r.plus != null)); drawGold(L.filter(r => r.gold != null));
+}
+const W = 1040, PAD = {l: 64, r: 18, t: 16, b: 30};
+function niceTicks(lo, hi, n){
+  const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => span / x <= n) || mag * 10;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v); return out;
+}
+function drawNet(L){
+  const el = $("chNet");
+  if (!L.length) { el.innerHTML = '<div class="empty">Noch kein Goldverlauf in TradeSkillMaster</div>'; return; }
+  const H = 230, pw = W - PAD.l - PAD.r, ph = H - PAD.t - PAD.b;
+  const vals = L.map(r => r.plus);
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const ticks = niceTicks(lo, hi, 4); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  const y = v => PAD.t + (hi - v) / (hi - lo || 1) * ph, y0 = y(0);
+  const slot = pw / L.length, bw = Math.min(24, slot * .55);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gold-Plus pro Tag">`;
+  ticks.forEach(t => s += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/><text x="${PAD.l - 10}" y="${y(t) + 4}" text-anchor="end" font-size="11.5" fill="var(--muted)">${coinsTxt(t)}</text>`);
+  L.forEach((r, i) => {
+    const v = vals[i], cx = PAD.l + slot * (i + .5), x = cx - bw / 2, yv = y(v), rr = Math.min(4, Math.abs(yv - y0));
+    const d = v >= 0
+      ? `M${x},${y0}V${yv + rr}Q${x},${yv} ${x + rr},${yv}H${x + bw - rr}Q${x + bw},${yv} ${x + bw},${yv + rr}V${y0}Z`
+      : `M${x},${y0}V${yv - rr}Q${x},${yv} ${x + rr},${yv}H${x + bw - rr}Q${x + bw},${yv} ${x + bw},${yv - rr}V${y0}Z`;
+    s += `<path d="${d}" fill="${v >= 0 ? "var(--pos)" : "var(--neg)"}"/>`;
+    s += `<text x="${cx}" y="${H - 9}" text-anchor="middle" font-size="11.5" fill="var(--muted)">${dayLabel(r.tag)}</text>`;
+    s += `<rect class="hit" data-i="${i}" x="${cx - slot / 2}" y="${PAD.t}" width="${slot}" height="${ph}" fill="transparent"/>`;
+  });
+  const last = L.length - 1, lv = vals[last];   // nur der letzte Tag bekommt ein Label
+  const lx = PAD.l + slot * (last + .5), tight = lv < 0 && y(lv) + 16 > PAD.t + ph - 2;  // unten kein Platz -> links neben den Balken
+  s += `<text x="${tight ? lx - bw / 2 - 6 : lx}" y="${lv >= 0 ? y(lv) - 8 : tight ? y(lv) - 2 : y(lv) + 16}" text-anchor="${tight ? "end" : "middle"}" font-size="12" font-weight="700" fill="var(--text)">${lv >= 0 ? "+" : ""}${coinsTxt(lv)}</text>`;
+  s += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y0}" y2="${y0}" stroke="var(--axis)" stroke-width="1"/></svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll(".hit").forEach(h => {
+    const r = L[+h.dataset.i], v = r.plus;
+    h.onmousemove = e => showTip(e, `<div class="t">${dayLabel(r.tag)}</div>
+      <div class="r"><span>Gold-Plus</span><b class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${coinsTxt(v)}</b></div>
+      <div class="r"><span>Gold am Ende</span><b>${coinsTxt(r.gold)}</b></div>
+      <div class="r"><span>Mats verkauft</span><b>${r.n_mat} · ${coinsTxt(r.mat)}</b></div>
+      <div class="r"><span>Gekauft (TSM)</span><b>${r.n_buy} · ${coinsTxt(r.buy)}</b></div>`);
+    h.onmouseleave = hideTip;
+  });
+}
+function drawGold(L){
+  const el = $("chGold"), goal = +(S.cfg.sparziel_gold || 0) * 10000;
+  if (!L.length) { el.innerHTML = '<div class="empty">Noch kein Goldverlauf</div>'; $("chGoldSub").innerHTML = "&nbsp;"; return; }
+  $("chGoldSub").textContent = goal ? `Die waagrechte Linie ist dein Sparziel (${coinsTxt(goal)}).` : "Trag rechts oben im Gold-Feld ein Sparziel ein, dann erscheint es hier als Linie.";
+  const H = 210, pw = W - PAD.l - PAD.r, ph = H - PAD.t - PAD.b;
+  const hiRaw = Math.max(goal, ...L.map(r => r.gold)) * 1.08, ticks = niceTicks(0, hiRaw, 4), hi = Math.max(hiRaw, ticks[ticks.length - 1]);
+  const x = i => PAD.l + (L.length === 1 ? pw / 2 : i / (L.length - 1) * pw), y = v => PAD.t + (1 - v / hi) * ph;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gold am Tagesende">`;
+  ticks.forEach(t => s += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${PAD.l - 10}" y="${y(t) + 4}" text-anchor="end" font-size="11.5" fill="var(--muted)">${coinsTxt(t)}</text>`);
+  if (goal) s += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--gold)" stroke-opacity=".7"/><text x="${W - PAD.r}" y="${y(goal) - 6}" text-anchor="end" font-size="11.5" fill="var(--gold)">Ziel ${coinsTxt(goal)}</text>`;
+  const pts = L.map((r, i) => `${x(i)},${y(r.gold)}`).join(" ");
+  s += `<polygon points="${PAD.l},${y(0)} ${pts} ${x(L.length - 1)},${y(0)}" fill="var(--pos)" fill-opacity=".1"/>`;
+  s += `<polyline points="${pts}" fill="none" stroke="var(--pos)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  L.forEach((r, i) => s += `<text x="${x(i)}" y="${H - 9}" text-anchor="middle" font-size="11.5" fill="var(--muted)">${dayLabel(r.tag)}</text>`);
+  const li = L.length - 1;
+  s += `<circle cx="${x(li)}" cy="${y(L[li].gold)}" r="5" fill="var(--pos)" stroke="var(--panel)" stroke-width="2"/>`;
+  s += `<text x="${x(li) - 10}" y="${y(L[li].gold) - 10}" text-anchor="end" font-size="12" font-weight="700" fill="var(--text)">${coinsTxt(L[li].gold)}</text>`;
+  s += `<line id="gx" x1="0" x2="0" y1="${PAD.t}" y2="${PAD.t + ph}" stroke="var(--axis)" opacity="0"/><circle id="gd" r="5" fill="var(--pos)" stroke="var(--panel)" stroke-width="2" opacity="0"/>`;
+  s += `<rect id="ghit" x="${PAD.l}" y="${PAD.t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+  el.innerHTML = s;
+  const svg = el.querySelector("svg"), gx = el.querySelector("#gx"), gd = el.querySelector("#gd");
+  el.querySelector("#ghit").onmousemove = e => {
+    const b = svg.getBoundingClientRect(), mx = (e.clientX - b.left) / b.width * W;
+    const i = Math.max(0, Math.min(L.length - 1, Math.round((mx - PAD.l) / (pw / Math.max(1, L.length - 1)))));
+    gx.setAttribute("x1", x(i)); gx.setAttribute("x2", x(i)); gx.setAttribute("opacity", 1);
+    gd.setAttribute("cx", x(i)); gd.setAttribute("cy", y(L[i].gold)); gd.setAttribute("opacity", 1);
+    showTip(e, `<div class="t">${dayLabel(L[i].tag)}</div><div class="r"><span>Gold am Ende</span><b>${coinsTxt(L[i].gold)}</b></div>`);
+  };
+  el.querySelector("#ghit").onmouseleave = () => { hideTip(); gx.setAttribute("opacity", 0); gd.setAttribute("opacity", 0); };
+}
+
+// ---------- Schreiben
+let OK = {};
+function ask(title, html, yes){
+  $("mTitle").textContent = title; $("mText").innerHTML = html; $("mYes").textContent = yes;
+  $("modal").classList.add("on");
+}
+async function write(){
+  const btn = $("write"); btn.disabled = true;
+  try {
+    const st = await api("/api/write", Object.assign(uiPayload(), OK));
+    if (st.frage === "wow") { ask("WoW ist offen", "Bist du zur <b>Charakterauswahl</b> ausgeloggt?<br>Nur dann schreiben. Im Spiel überschreibt WoW die Änderung beim Ausloggen wieder.", "Ja, bin ausgeloggt"); OK.next = "bestaetigt"; return; }
+    if (st.frage === "alt") { ask("Die Preise sind alt", `Der letzte AH-Scan ist ${ago(st.stand)}. Preise ändern sich täglich.<br>Besser: einloggen, Auktionshaus öffnen, Scan abwarten, ausloggen, dann hier neu laden.`, "Trotzdem schreiben"); OK.next = "alt_ok"; return; }
+    if (st.fehler && !st.geschrieben) { toast("Nicht geschrieben: " + esc(st.fehler), true); return; }
+    S = st; renderAll();
+    const g = st.geschrieben, sk = g.skip_neu ? ` ${g.skip_neu} schwache Items auf die Skip-Liste.` : "", sw = g.skip_weg ? ` ${g.skip_weg} Items wieder von der Skip-Liste genommen.` : "";
+    toast(`<b>${g.n} Targets geschrieben.</b>${sk}${sw}&nbsp;Jetzt einloggen und im Sniper-Tab GO drücken.`);
+  } catch(e) { toast("Programm antwortet nicht.", true); }
+  finally { btn.disabled = false; }
+}
+$("write").onclick = () => { OK = {}; write(); };
+$("mYes").onclick = () => { $("modal").classList.remove("on"); if (OK.next === "update") return doUpdate(); OK[OK.next] = true; write(); };
+
+// ---------- Updates
+let UPD = null;
+async function checkUpdate(){
+  try {
+    const u = await api("/api/update");
+    UPD = u.neu;
+    $("ver").textContent = " · Version " + u.version;
+    $("upd").classList.toggle("hidden", !UPD);
+    if (UPD) $("upd").textContent = "Update " + UPD.version;
+  } catch(e) {}
+}
+$("upd").onclick = () => {
+  if (!UPD) return;
+  OK = {next: "update"};
+  ask("Update auf Version " + UPD.version,
+      "Lädt die neuen Programmdateien von GitHub und startet neu. Deine Einstellungen bleiben, die alte Version kommt in den Ordner „update-sicherung“."
+      + (UPD.notes ? `<div class="updnotes">${esc(UPD.notes)}</div>` : ""), "Jetzt aktualisieren");
+};
+async function doUpdate(){
+  $("upd").disabled = true; $("upd").textContent = "Lädt …";
+  let r;
+  try { r = await api("/api/update/install"); } catch(e) { r = {fehler: "Programm antwortet nicht."}; }
+  if (!r.ok) { toast("Update nicht installiert: " + esc(r.fehler || "unbekannt"), true); $("upd").disabled = false; checkUpdate(); return; }
+  toast(`<b>Version ${esc(r.version)} installiert.</b>&nbsp;Startet neu …`);
+  await new Promise(res => setTimeout(res, 1500));
+  for (let i = 0; i < 60; i++) {  // warten, bis die neue Version laeuft, dann Seite neu laden
+    try { const x = await fetch("/", {cache: "no-store"}); if (x.ok) { location.reload(); return; } } catch(e) {}
+    await new Promise(res => setTimeout(res, 500));
+  }
+  toast("Neustart dauert zu lange. Fenster schließen und DE-Sniper neu starten.", true);
+}
+$("mNo").onclick = () => $("modal").classList.remove("on");
+
+// ---------- Addons
+const STATUS = {aktuell: "✓ Aktuell", update: "Update da", fehlt: "Nicht installiert", unbekannt: "Version unbekannt"};
+let A = null;
+async function loadAddons(){
+  try { A = await api("/api/addons"); renderAddons(); } catch(e) {}
+}
+function renderAddons(){
+  if (!A) return;
+  const n = A.addons.filter(a => a.status === "update" || a.status === "fehlt").length;
+  $("addonBadge").textContent = n; $("addonBadge").classList.toggle("hidden", !n);
+  $("addonSub").innerHTML = A.cf_gefunden
+    ? `Versionen und Download-Links kommen aus deiner CurseForge-App (Stand ${ago(A.cf_stand)}). „Aktualisieren“ lädt die Datei direkt von CurseForge, prüft sie und ersetzt den alten Ordner. Der alte landet in <span class="num">Interface\\AddOns-Sicherung</span>. Läuft WoW, gilt die neue Version nach einem WoW-Neustart.`
+    : `Keine CurseForge-App für diesen WoW-Ordner gefunden. Installieren geht dann nur über die CurseForge-Seite.`;
+  $("addonList").innerHTML = A.addons.map(a => {
+    const f = a.neueste, can = f && f.url && a.status !== "aktuell";
+    return `<div class="card addon">
+      <div class="pic" ${a.bild ? `style="background-image:url('${esc(a.bild)}')"` : ""}>${a.bild ? "" : esc(a.name[0])}</div>
+      <div style="flex:1;min-width:0">
+        <h3>${esc(a.name)}<span class="status ${a.status}">${STATUS[a.status]}</span></h3>
+        <p>${esc(a.text)}</p>
+        <div class="ver">Installiert: <b>${esc(a.version || "–")}</b>${f ? ` · Neueste: <b>${esc(f.name.replace(/\.zip$/i, ""))}</b> vom ${esc(f.datum.split("-").reverse().join("."))}` : ""}</div>
+        <div class="btns">
+          ${can ? `<button class="primary small" data-install="${a.slug}">${a.status === "fehlt" ? "Installieren" : "Aktualisieren"}</button>` : ""}
+          ${f && f.url && a.status === "aktuell" ? `<button class="ghost small" data-install="${a.slug}">Neu installieren</button>` : ""}
+          <button class="ghost small" data-page="${a.slug}">CurseForge-Seite</button>
+        </div>
+      </div></div>`;
+  }).join("");
+  document.querySelectorAll("[data-install]").forEach(b => b.onclick = async () => {
+    const all = document.querySelectorAll("[data-install]"); all.forEach(x => x.disabled = true);
+    const label = b.textContent; b.textContent = "Lädt …";
+    try {
+      const r = await api("/api/addon/install", {slug: b.dataset.install});
+      if (r.fehler) { toast("Nicht installiert: " + esc(r.fehler), true); }
+      else { A = r; renderAddons(); toast(`<b>${esc(r.installiert.name)}</b>&nbsp;installiert (${esc(r.installiert.datei)}).${S && S.wow ? " Gilt nach einem WoW-Neustart." : ""}`); return; }
+    } catch(e) { toast("Programm antwortet nicht.", true); }
+    b.textContent = label; all.forEach(x => x.disabled = false);
+  });
+  document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => api("/api/addon/seite", {slug: b.dataset.page}));
+}
+
+// ---------- Bedienung
+$("marge").oninput = () => { setMargeLabel(); recompute(); };
+$("salv").onchange = recompute;
+$("skip").onchange = recompute;
+$("budget").oninput = () => { $("budget").value = $("budget").value.replace(/\D/g, "").slice(0, 5); recompute(); };
+$("budget").onchange = () => api("/api/startgold", {startgold: parseInt($("budget").value) || 0});
+$("budgetMine").onclick = () => { $("budget").value = Math.floor(S.gold_jetzt[0] / 10000); $("budget").onchange(); recompute(); };
+$("startYes").onclick = () => setStartgold(parseInt($("startIn").value.replace(/\D/g, "")) || 0);
+$("startNo").onclick = () => setStartgold(0);
+$("startIn").onkeydown = e => { if (e.key === "Enter") $("startYes").onclick(); };
+$("reload").onclick = load;
+$("char").onchange = async () => { S = await api("/api/char", {ordner: $("char").value}); renderAll(); };
+$("goal").onchange = async () => {
+  const v = parseInt($("goal").value.replace(/\D/g, "")) || 0;
+  await api("/api/sparziel", {sparziel_gold: v}); S.cfg.sparziel_gold = v; renderBilanz();
+};
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
+  $("v-targets").classList.toggle("hidden", t.dataset.tab !== "targets");
+  $("v-bilanz").classList.toggle("hidden", t.dataset.tab !== "bilanz");
+  $("v-addons").classList.toggle("hidden", t.dataset.tab !== "addons");
+  $("actionbar").classList.toggle("hidden", t.dataset.tab !== "targets");
+  if (t.dataset.tab === "addons") loadAddons();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("modal").classList.remove("on"); });
+setInterval(() => api("/api/ping").catch(() => {}), 5000);
+load(); loadAddons(); checkUpdate();
+</script>
+</body>
+</html>

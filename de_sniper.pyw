@@ -1,0 +1,1451 @@
+"""Forever DE-Sniper: rechnet ForeverForge-Sniper-Targets fuer Entzaubern am Arcane Salvager.
+
+Ohne KI. Liest nur Dateien von WoW (ForeverForge-Preisbuch, TSM-Entzaubertabelle,
+TSM-Buchhaltung) und schreibt die Sniper-Targets in die SavedVariables des Charakters.
+Online nur fuer: Update-Pruefung bei GitHub (Releases von REPO) und Addon-Downloads auf Knopfdruck.
+Schreiben nur, wenn WoW zu ist oder auf der Charakterauswahl steht - sonst ueberschreibt WoW
+die Datei beim Ausloggen wieder.
+
+Oberflaeche: ui.html, ausgeliefert von einem kleinen lokalen Server (nur 127.0.0.1) und als
+App-Fenster in Edge/Chrome/Brave geoeffnet. Das Programm beendet sich, wenn das Fenster zu ist.
+
+Start: Doppelklick auf Start.bat (oder diese Datei).
+  --selbsttest   rechnet einmal und gibt das Ergebnis in der Konsole aus
+  --verknuepfung legt eine Desktop-Verknuepfung mit Icon an
+  --dev          Server ohne Fenster und ohne Auto-Ende (Adresse steht in der Konsole)
+  --port N --neustart   intern: Neustart nach einem Update im selben Fenster
+"""
+import base64
+import collections
+import csv
+import datetime as dt
+import glob
+import http.server
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+import zlib
+
+VERSION = "1.0.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.0.0
+REPO = "inf1nit3/forever-de-sniper"
+UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
+UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
+HERE = os.path.dirname(os.path.abspath(__file__))
+CFG_FILE = os.environ.get("DE_SNIPER_CFG") or os.path.join(HERE, "einstellungen.json")  # Umgebungsvariable nur zum Testen
+UI_FILE = os.path.join(HERE, "ui.html")
+
+DEFAULT_CFG = {             # leere Felder sucht das Tool beim Start selbst (siehe autodetect)
+    "wow_pfad": "",            # Ordner "_forever_" der WoW-Installation
+    "account": "",             # Ordnername unter WTF\Account
+    "charakter_ordner": "",    # z. B. "93\Name-Realm"
+    "tsm_spieler": "",
+    "tsm_realm": "",
+    "ff_realm": "",            # leer = passend zur Fraktion, sonst der Realm mit den meisten Preisen
+    "marge_prozent": 8,
+    "salvager": True,
+    "sparziel_gold": 0,
+    "startgold": None,         # Gold pro Lauf; None = noch nicht gefragt, 0 = Stueckzahlen von Hand
+    "skip_schwache": True,     # Items, die schon zum Max-Preis Verlust machen, auf die Skip-Liste von ForeverForge
+    "update_pruefen": True,    # beim Start bei GitHub nach einer neuen Version fragen
+    "skip_vom_tool": [],       # die hat das Tool eingetragen (nur die nimmt es auch wieder raus)
+    "skip_abgelehnt": [],      # im Spiel wieder von der Skip-Liste genommen -> nicht erneut eintragen
+    "baender": [
+        {"von": 16, "bis": 20, "stueck": 0, "aktiv": False},
+        {"von": 21, "bis": 25, "stueck": 120, "aktiv": True},
+        {"von": 26, "bis": 30, "stueck": 30, "aktiv": True},
+        {"von": 31, "bis": 35, "stueck": 25, "aktiv": True},
+        {"von": 36, "bis": 40, "stueck": 10, "aktiv": True},
+        {"von": 41, "bis": 45, "stueck": 5, "aktiv": True},
+        {"von": 46, "bis": 50, "stueck": 3, "aktiv": True},
+        {"von": 51, "bis": 55, "stueck": 3, "aktiv": False},
+    ],
+}
+
+# Entzauber-Mats: ID -> (Anzeigename, Art)
+MATS = {
+    10940: ("Seltsamer Staub", "staub"), 11083: ("Seelenstaub", "staub"), 11137: ("Visionenstaub", "staub"),
+    11176: ("Traumstaub", "staub"), 16204: ("Illusionsstaub", "staub"),
+    10938: ("Kl. Magieessenz", "essenz"), 10939: ("Gr. Magieessenz", "essenz"), 10998: ("Kl. Astralessenz", "essenz"),
+    11082: ("Gr. Astralessenz", "essenz"), 11134: ("Kl. Mystikessenz", "essenz"), 11135: ("Gr. Mystikessenz", "essenz"),
+    11174: ("Kl. Netheressenz", "essenz"), 11175: ("Gr. Netheressenz", "essenz"), 16202: ("Kl. Ewige Essenz", "essenz"),
+    16203: ("Gr. Ewige Essenz", "essenz"),
+    10978: ("Kl. Gleissender Splitter", "splitter"), 11084: ("Gr. Gleissender Splitter", "splitter"),
+    11138: ("Kl. Glimmender Splitter", "splitter"), 11139: ("Gr. Glimmender Splitter", "splitter"),
+    11177: ("Kl. Strahlender Splitter", "splitter"), 11178: ("Gr. Strahlender Splitter", "splitter"),
+    14343: ("Kl. Leuchtender Splitter", "splitter"), 14344: ("Gr. Leuchtender Splitter", "splitter"),
+    20725: ("Nexuskristall", "splitter"),
+}
+SHARDS = {i for i, (_, kind) in MATS.items() if kind == "splitter"}
+SALVAGER_IDS = {279985, 273103}
+AH_CUT = 0.05
+SALVAGER_CHANCE = 0.5
+RESERVE_SALV = 10000        # vom Startgold bleibt 1g fuer Salvager (~70s) und Einstellgebuehren
+RESERVE_OHNE = 3000         # ohne Salvager nur 30s fuer Einstellgebuehren
+PRICE_MAX_AGE = 24 * 3600   # aeltere Scan-Preise: vor dem Schreiben nachfragen
+PRICE_MAX_AGE_H = 48
+
+
+# ---------------------------------------------------------------- Einstellungen
+
+def load_cfg():
+    cfg = json.loads(json.dumps(DEFAULT_CFG))
+    exists = os.path.exists(CFG_FILE)
+    if exists:
+        with open(CFG_FILE, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    if autodetect(cfg) or not exists:
+        save_cfg(cfg)
+    return cfg
+
+
+def save_cfg(cfg):
+    with open(CFG_FILE, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+
+def _fixed_drives():
+    """Laufwerksbuchstaben der eingebauten Festplatten (keine leeren CD-/Netzlaufwerke anfassen)."""
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        mask = k32.GetLogicalDrives()
+        return [chr(65 + i) for i in range(26) if mask >> i & 1 and k32.GetDriveTypeW("%s:\\" % chr(65 + i)) == 3]
+    except Exception:  # noqa: BLE001
+        return ["C"]
+
+
+def find_wow():
+    """Ordner "_forever_" suchen: erst in der CurseForge-App, dann an den üblichen Orten."""
+    cands = []
+    try:
+        with open(CF_FILE, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        cands += [i.get("installPath") or "" for i in data if isinstance(i, dict)] if isinstance(data, list) else []
+    except (OSError, ValueError):
+        pass
+    for d in _fixed_drives():
+        for sub in (r"Program Files (x86)\World of Warcraft", r"Program Files\World of Warcraft", r"Games\World of Warcraft",
+                    r"Spiele\World of Warcraft", r"World of Warcraft", r"Battle.net\World of Warcraft"):
+            cands.append(r"%s:\%s\_forever_" % (d, sub))
+    for c in cands:
+        c = os.path.normpath(c) if c else ""
+        if c and os.path.basename(c).lower() == "_forever_" and os.path.isdir(os.path.join(c, "WTF", "Account")):
+            return c
+    return ""
+
+
+def _ff_chars(acc_dir):
+    return glob.glob(os.path.join(acc_dir, "*", "*", "SavedVariables", "ForeverForge_Auction.lua"))
+
+
+def autodetect(cfg):
+    """Fehlende oder kaputte Pfade selbst finden. Gültige Einstellungen bleiben, wie sie sind. True = etwas geändert."""
+    changed = False
+    if not os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "WTF", "Account")):
+        w = find_wow()
+        if w:
+            cfg["wow_pfad"], changed = w, True
+    root = os.path.join(cfg.get("wow_pfad") or "?", "WTF", "Account")
+    if os.path.isdir(root) and not (cfg.get("account") and os.path.isdir(os.path.join(root, cfg["account"]))):
+        accs = [a for a in os.listdir(root) if _ff_chars(os.path.join(root, a))]
+        if accs:
+            cfg["account"] = max(accs, key=lambda a: len(_ff_chars(os.path.join(root, a))))
+            cfg["charakter_ordner"], changed = "", True
+    if cfg.get("account") and os.path.isdir(account_dir(cfg)) and not (
+            cfg.get("charakter_ordner") and os.path.exists(paths(cfg)["ff_char"])):
+        files = _ff_chars(account_dir(cfg))
+        if files:  # zuletzt gespielter Charakter mit ForeverForge Auction
+            newest = max(files, key=os.path.getmtime)
+            folder = os.path.relpath(os.path.dirname(os.path.dirname(newest)), account_dir(cfg))
+            c = next(c for c in characters(cfg) if c["ordner"] == folder)
+            cfg.update(charakter_ordner=folder, tsm_spieler=c["tsm_spieler"], tsm_realm=c["tsm_realm"])
+            changed = True
+    return changed
+
+
+def setup_problem(cfg):
+    if not os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "WTF", "Account")):
+        return ("WoW: Forever nicht gefunden",
+                'In einstellungen.json (im Ordner des Tools) bei "wow_pfad" den Ordner "_forever_" deiner '
+                "WoW-Installation eintragen, z. B. C:\\Program Files (x86)\\World of Warcraft\\_forever_. "
+                "Dann hier neu laden.")
+    if not cfg.get("account") or not cfg.get("charakter_ordner"):
+        return ("Noch kein Charakter mit ForeverForge Auction",
+                "ForeverForge Auction installieren (Tab Addons), mit deinem Verzauberer einloggen, "
+                "Auktionshaus öffnen, Scan abwarten, ausloggen. Dann hier neu laden.")
+    return None
+
+
+def account_dir(cfg):
+    return os.path.join(cfg["wow_pfad"], "WTF", "Account", cfg["account"])
+
+
+def paths(cfg):
+    acc = account_dir(cfg)
+    add = os.path.join(cfg["wow_pfad"], "Interface", "AddOns")
+    char = cfg.get("charakter_ordner")
+    return {
+        "ff_account": os.path.join(acc, "SavedVariables", "ForeverForge_Auction.lua"),
+        "ff_char": os.path.join(acc, char, "SavedVariables", "ForeverForge_Auction.lua") if char else "",
+        "tsm_sv": os.path.join(acc, "SavedVariables", "TradeSkillMaster.lua"),
+        "tsm_de": os.path.join(add, "TradeSkillMaster", "LibTSMData", "Destroy", "Disenchant.lua"),
+    }
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+# ---------------------------------------------------------------- Charaktere
+
+def tsm_players(cfg):
+    """TSM-Spielername -> (Fraktion, TSM-Realm), aus den Gold-Eintraegen."""
+    p = paths(cfg)["tsm_sv"]
+    if not os.path.exists(p):
+        return {}
+    out = {}
+    for name, faction, realm in re.findall(r'\["s@([^"@]+?) - (\w+) - (\w+)@internalData@money"\]', read(p)):
+        out[name] = (faction, realm)
+    return out
+
+
+def characters(cfg):
+    players = tsm_players(cfg)
+    out = []
+    for f in sorted(glob.glob(os.path.join(account_dir(cfg), "*", "*", "SavedVariables", "ForeverForge_Auction.lua"))):
+        folder = os.path.relpath(os.path.dirname(os.path.dirname(f)), account_dir(cfg))
+        char = os.path.basename(folder)
+        tsm_name = char.replace("-", " ", 1)
+        faction, realm = players.get(tsm_name, ("", ""))
+        out.append(dict(ordner=folder, name=char.split("-")[0], realm=char.split("-", 1)[-1], tsm_spieler=tsm_name,
+                        tsm_realm=realm, fraktion=faction))
+    return out
+
+
+def faction_of(cfg):
+    return tsm_players(cfg).get(cfg["tsm_spieler"], ("", ""))[0]
+
+
+# ---------------------------------------------------------------- ForeverForge-Preisbuch (Base64 -> Deflate -> CBOR)
+
+def _cbor(b, i=0):
+    ib = b[i]
+    mt, ai = ib >> 5, ib & 31
+    i += 1
+    if ai < 24:
+        n = ai
+    elif ai == 24:
+        n = b[i]; i += 1
+    elif ai == 25:
+        n = struct.unpack(">H", b[i:i + 2])[0]; i += 2
+    elif ai == 26:
+        if mt == 7:
+            return struct.unpack(">f", b[i:i + 4])[0], i + 4
+        n = struct.unpack(">I", b[i:i + 4])[0]; i += 4
+    elif ai == 27:
+        if mt == 7:
+            return struct.unpack(">d", b[i:i + 8])[0], i + 8
+        n = struct.unpack(">Q", b[i:i + 8])[0]; i += 8
+    else:
+        n = None
+    if mt == 7 and ai == 25:  # half float
+        s, e, f = (n >> 15) & 1, (n >> 10) & 31, n & 1023
+        v = (f / 1024) * 2 ** -14 if e == 0 else (1 + f / 1024) * 2 ** (e - 15)
+        return (-v if s else v), i
+    if mt == 0:
+        return n, i
+    if mt == 1:
+        return -1 - n, i
+    if mt in (2, 3):
+        if n is None:
+            parts = []
+            while b[i] != 255:
+                p, i = _cbor(b, i)
+                parts.append(p)
+            return "".join(parts), i + 1
+        raw = b[i:i + n]
+        return (raw.decode("utf-8", "replace") if mt == 3 else raw.decode("latin-1")), i + n
+    if mt == 4:
+        out = []
+        while (n is None and b[i] != 255) or (n is not None and len(out) < n):
+            v, i = _cbor(b, i)
+            out.append(v)
+        return out, i + (1 if n is None else 0)
+    if mt == 5:
+        out, k = {}, 0
+        while (n is None and b[i] != 255) or (n is not None and k < n):
+            key, i = _cbor(b, i)
+            v, i = _cbor(b, i)
+            out[key] = v
+            k += 1
+        return out, i + (1 if n is None else 0)
+    if mt == 6:
+        return _cbor(b, i)
+    if mt == 7:
+        return {20: False, 21: True, 22: None}.get(ai), i
+    raise ValueError("CBOR-Typ %d" % mt)
+
+
+def _unpack(s):
+    raw = base64.b64decode(s)
+    for wbits in (-15, 15, 31):
+        try:
+            return _cbor(zlib.decompress(raw, wbits))[0]
+        except zlib.error:
+            pass
+    raise ValueError("Preisbuch-Stueck lässt sich nicht entpacken")
+
+
+def _merge(root, path, data):
+    node = root
+    for p in path:
+        node = node.setdefault(p, {})
+    node.update(data)
+
+
+_price_cache = {}
+
+
+def load_prices(cfg):
+    """Mat-Preise aus dem ForeverForge-Preisbuch: {itemID: (copper, zeitstempel)}, realm."""
+    p = paths(cfg)["ff_account"]
+    if not os.path.exists(p):
+        raise RuntimeError("ForeverForge-Preisbuch fehlt. Einmal ins Spiel, Auktionator öffnen, Scan abwarten, ausloggen.")
+    key = (p, os.path.getmtime(p))
+    if key not in _price_cache:
+        text = read(p)
+        market = {}
+        m = re.search(r'\["packed"\] = \{(.*?)\n\},', text, re.S)
+        if m:
+            mm = re.search(r'\["market"\] = "([A-Za-z0-9+/=]+)"', m.group(1))
+            if mm:
+                market.update(_unpack(mm.group(1)))
+        m = re.search(r'\["pieces"\] = \{\s*\["market"\] = \{(.*?)\n\},', text, re.S)
+        if m:
+            for s in re.findall(r'"([A-Za-z0-9+/=]+)"', m.group(1)):
+                piece = _unpack(s)
+                _merge(market, piece.get("p") or [], piece.get("d") or {})
+        if not market:
+            raise RuntimeError("Im ForeverForge-Preisbuch stehen keine Preise. Auktionator öffnen, Scan abwarten, ausloggen.")
+        _price_cache.clear()
+        _price_cache[key] = {k: v.get("items", {}) for k, v in market.items() if isinstance(v, dict)}
+    realms = _price_cache[key]
+    realm = cfg.get("ff_realm")
+    if not realm:
+        faction = faction_of(cfg)
+        pick = [k for k in realms if faction and k.endswith("-" + faction)] or list(realms)
+        realm = max(pick, key=lambda k: len(realms[k]))
+    items = realms.get(realm) or {}
+    prices = {}
+    for iid in MATS:
+        e = items.get(str(iid))
+        if isinstance(e, dict) and e.get("low"):
+            prices[iid] = (int(e["low"]), int(e.get("t") or e.get("cheapAt") or 0))
+    return prices, realm
+
+
+# ---------------------------------------------------------------- Was man fuer die Mats wirklich bekommt
+# Gelernt am 04.12.: Der Tiefstpreis im Scan liegt oft deutlich ueber dem, was man beim Verkauf von
+# hunderten Mats bekommt (Gr. Astralessenz: Tiefstpreis 21s, verkauft im Schnitt fuer 15,8s).
+# Mit dem Tiefstpreis gerechnet, waren die Max-Preise zu hoch und der Lauf brachte deutlich weniger.
+# Gelernt am 05.12. (Backtest ueber alle eigenen Verkaeufe): Was die Mats eines Laufs danach bringen,
+# trifft der nach Menge gewichtete Schnitt am besten, wenn neuere Verkaeufe mehr zaehlen (Halbwertszeit
+# 24 h): 7,2 % Fehler statt 10,1 % beim 7-Tage-Median, der zudem zu tief lag (Gr. Astral 13,7s statt ~15,8s).
+
+SALES_DAYS = 7          # eigene Verkaeufe der letzten 7 Tage
+SALES_MIN = 5           # ab so vielen verkauften Stueck zaehlt der Schnitt
+SALES_HALF_LIFE = 24    # Stunden: so schnell verliert ein Verkauf an Gewicht
+NO_SALES_CUT = 0.10     # ohne eigene Verkaeufe: so viel unter dem Tiefstpreis rechnen
+_sales_cache = {}
+
+
+def load_sales_prices(cfg):
+    """Was du zuletzt fuer jedes Mat bekommen hast: nach Menge gewichteter Schnitt deiner AH-Verkaeufe
+    der letzten 7 Tage, neuere zaehlen mehr. {itemID: copper}"""
+    p = paths(cfg)["tsm_sv"]
+    realm = cfg.get("tsm_realm")
+    if not realm or not os.path.exists(p):
+        return {}
+    key = (p, os.path.getmtime(p), realm, int(time.time() // 3600))
+    if key not in _sales_cache:
+        since = time.time() - SALES_DAYS * 86400
+        now = time.time()
+        sold = collections.defaultdict(lambda: [0, 0.0, 0.0])  # Stueck, Gewicht, Gewicht*Preis
+        for r in csv.DictReader(io.StringIO(_tsm_string(read(p), "r@%s@internalData@csvSales" % realm))):
+            try:
+                iid, t, q, c = int(r["itemString"].split(":")[1]), int(r["time"]), int(r["quantity"]), int(r["price"])
+            except (KeyError, ValueError, IndexError, AttributeError):
+                continue
+            if r.get("source") == "Auction" and t >= since and iid in MATS and q > 0 and c > 0:
+                w = q * 0.5 ** (max(0, now - t) / (SALES_HALF_LIFE * 3600))
+                a = sold[iid]
+                a[0] += q; a[1] += w; a[2] += w * c
+        _sales_cache.clear()
+        _sales_cache[key] = {i: int(a[2] / a[1]) for i, a in sold.items() if a[0] >= SALES_MIN and a[1] > 0}
+    return _sales_cache[key]
+
+
+def calc_prices(cfg):
+    """Preise, mit denen gerechnet wird: {itemID: (copper, zeitstempel, quelle, tiefstpreis)}, realm.
+    quelle: "verkauft" = dein Verkaufsschnitt liegt unter dem Tiefstpreis, "tief" = Tiefstpreis ist niedriger,
+    "geschaetzt" = keine eigenen Verkaeufe, Tiefstpreis minus 10 %."""
+    low, realm = load_prices(cfg)
+    sales = load_sales_prices(cfg)
+    out = {}
+    for iid, (p, t) in low.items():
+        med = sales.get(iid)
+        if med:
+            out[iid] = (min(p, med), t, "verkauft" if med < p else "tief", p)
+        else:
+            out[iid] = (int(p * (1 - NO_SALES_CUT)), t, "geschaetzt", p)
+    return out, realm
+
+
+# ---------------------------------------------------------------- Welche Itemlevel stecken in einem Level-Band?
+# Nicht jede gruene Ruestung hat Itemlevel = benoetigtes Level + 5. In Lvl 36-40 haben ~18 % ein
+# niedrigeres Itemlevel und bringen beim Entzaubern nur die Haelfte (04.12.: 4x Item 8159 fuer 33s gekauft,
+# wert 22s). Polestar_ItemDB (falls installiert) kennt alle Items samt Forever-Aenderungen.
+
+_itemdb_cache = {}
+
+
+def band_ilvls(cfg):
+    """{benoetigtes Level: [(itemID, Itemlevel) aller gruenen Ruestungen]} aus Polestar_ItemDB, {} ohne das Addon."""
+    base = os.path.join(cfg.get("wow_pfad") or "?", "Interface", "AddOns", "Polestar_ItemDB")
+    files = [os.path.join(base, f) for f in ("Items.lua", "Forever.lua") if os.path.exists(os.path.join(base, f))]
+    if not files:
+        return {}
+    key = tuple((f, os.path.getmtime(f)) for f in files)
+    if key not in _itemdb_cache:
+        items = {}
+        for f in files:  # Forever.lua zuletzt: ueberschreibt die Era-Werte
+            text = read(f)
+            s = text.find("DB.Register(")
+            e = text.find("\n})", s)
+            if s < 0 or e < 0:
+                continue
+            # Eintrag: "<inv> <ilvl> <req> <quality> <class> ..." - nur der Item-Block, nicht die Quest-Liste dahinter
+            for m in re.finditer(r'\[(\d+)\]="\d+ (\d+) (\d+) (\d+) (\d+) ', text[s:e]):
+                items[int(m.group(1))] = tuple(int(x) for x in m.groups()[1:])
+        by_req = collections.defaultdict(list)
+        for iid, (ilvl, req, quality, cls) in items.items():
+            if quality == 2 and cls == 4:  # gruen, Ruestung
+                by_req[req].append((iid, ilvl))
+        _itemdb_cache.clear()
+        _itemdb_cache[key] = dict(by_req)
+    return _itemdb_cache[key]
+
+
+# ---------------------------------------------------------------- Entzaubertabelle (TSM, Forever)
+
+def load_rules(cfg):
+    p = paths(cfg)["tsm_de"]
+    if not os.path.exists(p):
+        raise RuntimeError("TradeSkillMaster fehlt - die Entzaubertabelle kommt von dort.")
+    text = read(p)
+    s = text.find("DATA.Forever = {")
+    if s < 0:
+        raise RuntimeError("Dein TradeSkillMaster hat keine Forever-Entzaubertabelle. TSM über CurseForge aktualisieren.")
+    nxt = re.search(r"\nDATA\.\w+ = \{", text[s + 10:])
+    block = text[s:s + 10 + nxt.start()] if nxt else text[s:]
+    rules, mat = [], None
+    for line in block.splitlines():
+        mm = re.match(r'\s*\["i:(\d+)"\] = \{', line)
+        if mm:
+            mat = int(mm.group(1))
+            continue
+        r = re.search(r"ITEM_CLASSES\.ARMOR, quality = 2, minItemLevel = (\d+), maxItemLevel = (\d+).*"
+                      r"matRate = ([\d.]+), minAmount = (\d+), maxAmount = (\d+)", line)
+        if r and mat:
+            rules.append(dict(mat=mat, lo=int(r.group(1)), hi=int(r.group(2)), rate=float(r.group(3)),
+                              mn=int(r.group(4)), mx=int(r.group(5))))
+    if not rules:
+        raise RuntimeError("Keine Forever-Entzaubertabelle in TSM gefunden.")
+    return rules
+
+
+def composition(rules, ilvl):
+    return [r for r in rules if r["lo"] <= ilvl <= r["hi"]]
+
+
+def armor_value(rules, prices, ilvl, salvager):
+    """Durchschnittlicher Mat-Wert einer gruenen Ruestung nach 5 % AH-Gebuehr, in Kupfer (None = Preis fehlt)."""
+    comp = composition(rules, ilvl)
+    if not comp:
+        return None
+    total = 0.0
+    for r in comp:
+        if r["mat"] not in prices:
+            return None
+        avg = (r["mn"] + r["mx"]) / 2
+        if salvager and r["mat"] not in SHARDS:
+            avg += SALVAGER_CHANCE
+        total += r["rate"] * avg * prices[r["mat"]][0]
+    return total * (1 - AH_CUT)
+
+
+def band_value(rules, prices, b, salvager, by_req, m=0.08, skip=False):
+    """Mat-Wert eines Level-Bands: Schnitt ueber alle gruenen Ruestungen darin (wenn bekannt),
+    sonst Itemlevel = benoetigtes Level + 5. Gibt (Wert, Anteil schwacher Items, IDs der schwachen) zurueck.
+    Schwach = bringt weniger als der Max-Preis des Bands (zu niedriges Itemlevel, z. B. 8159 in 36-40).
+    Mit skip=True kommen sie auf die Skip-Liste und zaehlen nicht in den Schnitt."""
+    typical = armor_value(rules, prices, b["von"] + 5, salvager)
+    its = [x for rq in range(b["von"], b["bis"] + 1) for x in by_req.get(rq, [])]
+    vals = [(iid, v) for iid, v in ((iid, armor_value(rules, prices, il, salvager)) for iid, il in its)
+            if v is not None]
+    if not vals or len(vals) < 0.9 * len(its):
+        return typical, 0, []
+    keep = vals
+    for _ in range(5):
+        cap = max_price(sum(v for _, v in keep) / len(keep), m)
+        nk = [x for x in vals if x[1] >= cap]
+        if not nk or len(nk) == len(keep):
+            break
+        keep = nk
+    weak = sorted({iid for iid, _ in vals} - {iid for iid, _ in keep})
+    used = keep if skip else vals
+    return sum(v for _, v in used) / len(used), len(weak) / len(vals), weak
+
+
+def max_price(ev, m):
+    # Verkaeufer stellen meist runde Preise ein (11s, 10.99s, 38s). Ab 5s deshalb auf volle Silber runden,
+    # aber nie mehr als den halben Abstand verschenken.
+    raw = ev * (1 - m)
+    if raw < 500:
+        return int(raw / 10) * 10
+    return min(int(raw / 100 + 0.5) * 100, int(ev * (1 - m / 2) / 10) * 10)
+
+
+def compute(cfg, rules, prices):
+    m = cfg["marge_prozent"] / 100
+    by_req = band_ilvls(cfg)
+    skip = bool(cfg.get("skip_schwache")) and skip_ids(cfg) is not None
+    rows = []
+    for b in cfg["baender"]:
+        ilvl = b["von"] + 5  # typisches Itemlevel
+        ev, weak, weak_ids = band_value(rules, prices, b, cfg["salvager"], by_req, m, skip)
+        mx = max_price(ev, m) if ev else None
+        mats = [dict(name=MATS.get(r["mat"], (str(r["mat"]), ""))[0], chance=round(r["rate"] * 100),
+                     menge="%d-%d" % (r["mn"], r["mx"]) if r["mn"] != r["mx"] else str(r["mn"]))
+                for r in composition(rules, ilvl)]
+        rows.append(dict(b, wert=round(ev) if ev else None, max=mx, gewinn=round(ev - mx) if ev else None, mats=mats,
+                         schwach=round(weak * 100), schwach_ids=weak_ids if b["aktiv"] else [], skip=skip))
+    rows_budget = fit_budget(rows, cfg)
+    for r in rows:
+        r["budget"] = rows_budget
+    return rows
+
+
+def fit_budget(rows, cfg):
+    """Stueckzahlen ans Startgold anpassen. Die eingestellten Stueckzahlen sind die Hoechstmengen (ein
+    Salvager-Lauf); reicht das Gold nicht, bekommt jedes Band anteilig weniger, der Rest geht an die
+    guenstigsten Baender. Gibt None (von Hand) oder Infos fuer die Oberflaeche zurueck."""
+    for r in rows:
+        r["hoechst"] = r["stueck"]
+    gold = cfg.get("startgold") or 0
+    if gold <= 0:
+        return None
+    reserve = RESERVE_SALV if cfg.get("salvager") else RESERVE_OHNE
+    avail = gold * 10000 - reserve
+    act = [r for r in rows if r["aktiv"] and r["max"] and r["stueck"] > 0]
+    full = sum(r["max"] * r["stueck"] for r in act)
+    info = dict(gold=gold, reserve=reserve, voll=full, anteil=100)
+    if full <= avail:
+        return info
+    f = max(0, avail) / full
+    for r in act:
+        r["stueck"] = int(r["hoechst"] * f)
+    left = avail - sum(r["max"] * r["stueck"] for r in act)
+    more = True
+    while more:
+        more = False
+        for r in sorted(act, key=lambda r: r["max"]):
+            if r["stueck"] < r["hoechst"] and r["max"] <= left:
+                r["stueck"] += 1
+                left -= r["max"]
+                more = True
+    info["anteil"] = round(100 * sum(r["stueck"] for r in act) / max(1, sum(r["hoechst"] for r in act)))
+    return info
+
+
+def totals(rows):
+    act = [r for r in rows if r["aktiv"] and r["max"] and r["stueck"] > 0]
+    return dict(items=sum(r["stueck"] for r in act), einsatz=sum(r["max"] * r["stueck"] for r in act),
+                gewinn=sum(r["gewinn"] * r["stueck"] for r in act), baender=len(act))
+
+
+# ---------------------------------------------------------------- Targets lesen / schreiben
+
+# SavedVariables sind Lua-Tabellen. Schluessel werden ueber ihre Lage im Baum gesucht, nicht per Textsuche:
+# ["sniper"] steht z. B. auch in der Account-Datei, und Klammern in Strings zaehlen nicht.
+_TOK = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|[{}]', re.S)
+_ASSIGN = re.compile(r"\]\s*=\s*\{")
+
+
+def _close(text, i, end=None):
+    """Position der schliessenden Klammer zur oeffnenden Klammer bei i, oder None."""
+    d = 0
+    for m in _TOK.finditer(text, i, len(text) if end is None else end):
+        t = m.group()
+        if t == "{":
+            d += 1
+        elif t == "}":
+            d -= 1
+            if d == 0:
+                return m.start()
+    return None
+
+
+def _root(text, name):
+    """(Anfang, Ende) der Haupttabelle `name = {...}`, oder None."""
+    m = re.search(r"^%s\s*=\s*\{" % re.escape(name), text, re.M)
+    if not m:
+        return None
+    c = _close(text, m.end() - 1)
+    return (m.end() - 1, c) if c is not None else None
+
+
+def _child(text, span, key):
+    """(Anfang, Ende) der Tabelle ["key"] = {...} direkt in `span` (nicht tiefer), oder None."""
+    if not span:
+        return None
+    i, j = span
+    d, want = 0, '"%s"' % key
+    for m in _TOK.finditer(text, i + 1, j):
+        t = m.group()
+        if t == "{":
+            d += 1
+        elif t == "}":
+            d -= 1
+        elif d == 0 and t == want and text[m.start() - 1] == "[":
+            a = _ASSIGN.match(text, m.end())
+            if a:
+                c = _close(text, a.end() - 1, j)
+                return (a.end() - 1, c) if c is not None else None
+    return None
+
+
+def _insert(text, span, lua):
+    """`lua` als ersten Eintrag in die Tabelle bei span einfuegen."""
+    return text[:span[0] + 1] + "\n" + lua + "," + text[span[0] + 1:]
+
+
+def _entries(inner):
+    out, d, st = [], 0, 0
+    for m in _TOK.finditer(inner):
+        t = m.group()
+        if t == "{":
+            if d == 0:
+                st = m.start()
+            d += 1
+        elif t == "}":
+            d -= 1
+            if d == 0:
+                out.append(inner[st:m.end()])
+    return out
+
+
+def _is_band(e):
+    return ('["catPath"] = "2"' in e and '["minLevel"]' in e and '["maxPrice"]' in e
+            and '["search"]' not in e and '["underDE"]' not in e)
+
+
+def _targets_span(text):
+    """(Anfang, Ende) von ForeverForgeAuctionCharDB.sniper.targets, oder None (Sniper nie geoeffnet)."""
+    return _child(text, _child(text, _root(text, "ForeverForgeAuctionCharDB"), "sniper"), "targets")
+
+
+def _ensure_targets(text):
+    """Fehlt die Target-Liste (Sniper bei diesem Charakter nie geoeffnet), wird sie angelegt -
+    genau so, wie ForeverForge sie beim ersten Oeffnen selbst anlegt (sniper = { targets = {} })."""
+    root = _root(text, "ForeverForgeAuctionCharDB")
+    if not root:
+        raise RuntimeError("Die ForeverForge-Datei dieses Charakters ist unvollständig. Einmal mit ihm einloggen, "
+                           "dann zur Charakterauswahl ausloggen.")
+    sn = _child(text, root, "sniper")
+    if not sn:
+        return _insert(text, root, '["sniper"] = {\n["targets"] = {\n},\n}')
+    if not _child(text, sn, "targets"):
+        return _insert(text, sn, '["targets"] = {\n}')
+    return text
+
+
+def current_targets(cfg):
+    """Was gerade im Sniper steht: Level-Baender {"21-25": {...}} und Zahl der anderen Targets."""
+    p = paths(cfg)["ff_char"]
+    if not os.path.exists(p):
+        return {}, 0
+    text = read(p)
+    span = _targets_span(text)
+    if not span:
+        return {}, 0
+    bands, others = {}, 0
+    num = lambda e, k: int(re.search(r'\["%s"\] = (\d+)' % k, e).group(1)) if re.search(r'\["%s"\] = (\d+)' % k, e) else None
+    for e in _entries(text[span[0] + 1:span[1]]):
+        if _is_band(e):
+            bands["%s-%s" % (num(e, "minLevel"), num(e, "maxLevel"))] = dict(
+                max=num(e, "maxPrice"), stueck=num(e, "maxQty"), an='["on"] = true' in e)
+        else:
+            others += 1
+    return bands, others
+
+
+def write_targets(cfg, rows):
+    p = paths(cfg)["ff_char"]
+    if not p or not os.path.exists(p):
+        raise RuntimeError("Kein Charakter mit ForeverForge Auction gewählt. Oben rechts einen Charakter auswählen.")
+    with open(p, encoding="utf-8", newline="") as f:
+        text = f.read()
+    nl = "\r\n" if "\r\n" in text else "\n"
+    orig, text = text, _ensure_targets(text)
+    span = _targets_span(text)
+    if not span:
+        raise RuntimeError("Die Target-Liste des Snipers ließ sich nicht finden. Nichts geschrieben.")
+    i, j = span
+    others = [e for e in _entries(text[i + 1:j]) if not _is_band(e)]
+    bands = []
+    for r in rows:
+        if r["aktiv"] and r["max"] and r["stueck"] > 0:
+            bands.append(("{\n[\"on\"] = true,\n[\"catPath\"] = \"2\",\n[\"qualities\"] = {\n[8] = true,\n},\n"
+                          "[\"minLevel\"] = %d,\n[\"maxLevel\"] = %d,\n[\"maxPrice\"] = %d,\n[\"maxQty\"] = %d,\n"
+                          "[\"spendCap\"] = %d,\n}") % (r["von"], r["bis"], r["max"], r["stueck"], r["max"] * r["stueck"]))
+    if len(bands) + len(others) > 20:
+        raise RuntimeError("ForeverForge erlaubt höchstens 20 Targets. Ein paar Bänder abschalten.")
+    body = ",\n".join(bands + others)
+    out = text[:i + 1] + ("\n" + body + ",\n" if body else "\n") + text[j:]
+    if nl == "\r\n":
+        out = out.replace("\r\n", "\n").replace("\n", "\r\n")
+    if out.count("{") != out.count("}") or _root(out, "ForeverForgeAuctionCharDB") is None:
+        raise RuntimeError("Interner Fehler: Klammern stimmen nicht. Nichts geschrieben.")
+    bak = p + time.strftime(".de-tool-%Y%m%d-%H%M%S.bak")
+    with open(bak, "w", encoding="utf-8", newline="") as f:
+        f.write(orig)
+    for old in sorted(glob.glob(p + ".de-tool-*.bak"))[:-5]:  # nur die 5 neuesten Sicherungen behalten
+        os.remove(old)
+    with open(p, "w", encoding="utf-8", newline="") as f:
+        f.write(out)
+    got, got_others = current_targets(cfg)
+    want = {"%d-%d" % (r["von"], r["bis"]): dict(max=r["max"], stueck=r["stueck"], an=True)
+            for r in rows if r["aktiv"] and r["max"] and r["stueck"] > 0}
+    if got != want or got_others != len(others):
+        shutil.copy2(bak, p)
+        raise RuntimeError("Nach dem Schreiben stand etwas anderes in der Datei. Alte Datei wiederhergestellt, nichts geändert.")
+    return bak, len(bands)
+
+
+def _skip_block(text):
+    """(Anfang, Ende) von ForeverForgeAuctionDB.sniperSkip.ids, oder None."""
+    return _child(text, _child(text, _root(text, "ForeverForgeAuctionDB"), "sniperSkip"), "ids")
+
+
+def _ensure_skip(text):
+    """Skip-Liste anlegen, falls ForeverForge sie noch nicht hat (wie A.Skip es selbst tut)."""
+    root = _root(text, "ForeverForgeAuctionDB")
+    if not root:
+        return text
+    sk = _child(text, root, "sniperSkip")
+    if not sk:
+        return _insert(text, root, '["sniperSkip"] = {\n["ids"] = {\n},\n["words"] = {\n},\n}')
+    if not _child(text, sk, "ids"):
+        return _insert(text, sk, '["ids"] = {\n}')
+    return text
+
+
+_skip_cache = {}
+
+
+def skip_ids(cfg):
+    """Item-IDs auf der Skip-Liste des Snipers (gilt fuer den ganzen Account), None = nicht lesbar."""
+    p = paths(cfg)["ff_account"] if cfg.get("account") else ""
+    if not p or not os.path.exists(p):
+        return None
+    key = (p, os.path.getmtime(p))
+    if key not in _skip_cache:
+        text = read(p)
+        span = _skip_block(text)
+        _skip_cache.clear()
+        if span:
+            _skip_cache[key] = {int(x) for x in re.findall(r"\[(\d+)\] = true", text[span[0]:span[1]])}
+        else:  # noch keine Skip-Liste: leer, wird beim Schreiben angelegt. Ohne Haupttabelle: nicht nutzbar.
+            _skip_cache[key] = set() if _root(text, "ForeverForgeAuctionDB") else None
+    return _skip_cache[key]
+
+
+def write_skip(cfg, weak):
+    """Schwache Items auf die Skip-Liste setzen, nicht mehr schwache (nur eigene) wieder runter.
+    Was der Spieler im Spiel von der Liste genommen hat, kommt nicht wieder drauf. Gibt (neu, entfernt)."""
+    p = paths(cfg)["ff_account"]
+    with open(p, encoding="utf-8", newline="") as f:
+        orig = f.read()
+    span = _skip_block(orig)
+    text = orig if span else _ensure_skip(orig)
+    span = span or _skip_block(text)
+    if not span:
+        return 0, 0
+    inner = text[span[0] + 1:span[1]]
+    current = {int(x) for x in re.findall(r"\[(\d+)\] = true", inner)}
+    ours = set(cfg.get("skip_vom_tool") or [])
+    declined = set(cfg.get("skip_abgelehnt") or []) | {i for i in ours if i not in current}
+    ours &= current
+    want = (set(weak) if cfg.get("skip_schwache") else set()) - declined
+    add, remove = sorted(want - current), ours - want
+    cfg["skip_vom_tool"], cfg["skip_abgelehnt"] = sorted((ours | set(add)) - remove), sorted(declined)
+    if not add and not remove:
+        return 0, 0
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = [ln for ln in inner.replace("\r\n", "\n").split("\n") if ln.strip()]
+    lines = [ln for ln in lines if not (re.match(r"\[(\d+)\] = true", ln.strip()) and
+                                        int(re.match(r"\[(\d+)\]", ln.strip()).group(1)) in remove)]
+    lines += ["[%d] = true," % i for i in add]
+    new_inner = "\n" + "\n".join(lines) + ("\n" if lines else "")
+    out = text[:span[0] + 1] + new_inner.replace("\n", nl) + text[span[1]:]
+    if out.count("{") - text.count("{") != 0 or out.count("}") - text.count("}") != 0:
+        raise RuntimeError("Interner Fehler bei der Skip-Liste: Klammern stimmen nicht. Nichts geändert.")
+    if nl == "\r\n":
+        out = out.replace("\r\n", "\n").replace("\n", "\r\n")
+    bak = p + time.strftime(".de-tool-%Y%m%d-%H%M%S.bak")
+    with open(bak, "w", encoding="utf-8", newline="") as f:
+        f.write(orig)
+    for old in sorted(glob.glob(p + ".de-tool-*.bak"))[:-3]:  # Datei ist gross: nur 3 Sicherungen
+        os.remove(old)
+    with open(p, "w", encoding="utf-8", newline="") as f:
+        f.write(out)
+    _skip_cache.clear()
+    got = skip_ids(cfg)
+    if got is None or not set(add) <= got or got & remove:
+        shutil.copy2(bak, p)
+        raise RuntimeError("Skip-Liste ließ sich nicht sauber schreiben. Alte Datei wiederhergestellt.")
+    return len(add), len(remove)
+
+
+def wow_running():
+    # Bytes statt Text: ohne Treffer meldet tasklist auf Deutsch mit Umlaut (OEM-Codepage) - das darf nichts kaputt machen.
+    try:
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Wow.exe", "/NH", "/FO", "CSV"], capture_output=True,
+                           stdin=subprocess.DEVNULL, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return b'"wow.exe"' in (r.stdout or b"").lower()
+    except Exception:  # noqa: BLE001 - im Zweifel "WoW zu"; vor dem Schreiben steht trotzdem der Hinweis im Fenster
+        return False
+
+
+# ---------------------------------------------------------------- Bilanz (TSM-Buchhaltung)
+
+def _tsm_string(text, key):
+    k = '["%s"] = "' % key
+    i = text.find(k)
+    if i < 0:
+        return ""
+    i += len(k)
+    j = i
+    while text[j] != '"' or text[j - 1] == "\\":
+        j += 1
+    return text[i:j].replace("\\n", "\n")
+
+
+def load_ledger(cfg, days=14):
+    p = paths(cfg)["tsm_sv"]
+    if not os.path.exists(p):
+        return [], None
+    text = read(p)
+    me, realm = cfg["tsm_spieler"], cfg["tsm_realm"]
+    since = time.time() - days * 86400
+    day = lambda ts: dt.datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%d")
+    agg = collections.defaultdict(collections.Counter)
+    for r in csv.DictReader(io.StringIO(_tsm_string(text, "r@%s@internalData@csvBuys" % realm))):
+        if r.get("player") != me or r.get("source") != "Auction" or int(r["time"]) < since:
+            continue
+        iid, c = int(r["itemString"].split(":")[1]), int(r["price"]) * int(r["quantity"])
+        a = agg[day(r["time"])]
+        if iid in SALVAGER_IDS:
+            a["salv"] += c
+        elif iid not in MATS:
+            a["n_buy"] += int(r["quantity"]); a["buy"] += c
+    for r in csv.DictReader(io.StringIO(_tsm_string(text, "r@%s@internalData@csvSales" % realm))):
+        if r.get("player") != me or r.get("source") != "Auction" or int(r["time"]) < since:
+            continue
+        iid, c = int(r["itemString"].split(":")[1]), int(r["price"]) * int(r["quantity"])
+        a = agg[day(r["time"])]
+        if iid in MATS:
+            a["n_mat"] += int(r["quantity"]); a["mat"] += c
+    # TSM speichert Sniper-Kaeufe teils mehrfach (04.12.: 106g "gekauft" in einer Stunde bei 60g im Beutel).
+    # Der Gewinn kommt deshalb aus dem Goldstand, nicht aus "verkauft minus bezahlt".
+    pts = []
+    m = re.search(r'\["s@%s - [^"]*@internalData@goldLog"\] = "([^"]*)"' % re.escape(me), text)
+    if m:
+        for line in m.group(1).split("\\n")[1:]:
+            if "," in line:
+                minute, copper = line.split(",")
+                pts.append((int(minute) * 60, int(copper)))
+    pts.sort()
+    gold_now = (pts[-1][1], pts[-1][0]) if pts else None
+    mm = re.search(r'\["s@%s - [^"]*@internalData@money"\] = (\d+)' % re.escape(me), text)
+    if mm:
+        gold_now = (int(mm.group(1)), int(os.path.getmtime(p)))
+        pts.append((gold_now[1], gold_now[0]))
+
+    def gold_at(ts):
+        g = None
+        for t, c in pts:
+            if t > ts:
+                break
+            g = c
+        return g
+
+    first = dt.datetime.fromtimestamp(since).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = dt.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    rows, d = [], first
+    while d <= today:
+        tag = d.strftime("%Y-%m-%d")
+        end = gold_at((d + dt.timedelta(days=1)).timestamp() - 1)
+        before = gold_at(d.timestamp() - 1)
+        a = agg[tag]
+        if a or d == today or (end is not None and before is not None and end != before):
+            rows.append(dict(tag=tag, n_buy=a["n_buy"], buy=a["buy"] + a["salv"], n_mat=a["n_mat"], mat=a["mat"],
+                             gold=end, plus=(end - before) if end is not None and before is not None else None))
+        d += dt.timedelta(days=1)
+    return rows, gold_now
+
+
+# ---------------------------------------------------------------- Addons (Infos aus der CurseForge-App)
+
+ADDONS = [
+    dict(slug="foreverforge-auction", name="ForeverForge Auction", ordner="ForeverForge_Auction",
+         text="Auktionshaus und Sniper. Hier landen die Targets aus diesem Tool."),
+    dict(slug="foreverforge", name="ForeverForge", ordner="ForeverForge",
+         text="Grundpaket. ForeverForge Auction läuft nur damit."),
+    dict(slug="disenchant-helper", name="Disenchant Helper", ordner="DisenchantHelper",
+         text="Entzaubert deine Taschen per Knopfdruck, Item für Item."),
+    dict(slug="disenchant-tracker", name="Disenchant Tracker", ordner="DETracker",
+         text="Zählt, was beim Entzaubern rauskommt, und rechnet den Gewinn."),
+]
+CF_FILE = os.path.join(os.environ.get("APPDATA", ""), "CurseForge", "agent", "GameInstances", "AddonGameInstance.json")
+DOWNLOAD_HOSTS = ("https://edge.forgecdn.net/", "https://mediafilez.forgecdn.net/")
+MAX_ZIP = 60 * 1024 * 1024
+
+
+def _norm(p):
+    return os.path.normcase(os.path.normpath(p or ""))
+
+
+def curseforge_addons(cfg):
+    """Die Addons der passenden WoW-Installation aus der CurseForge-App: {slug: eintrag}, Stand."""
+    if not os.path.exists(CF_FILE):
+        return {}, None
+    with open(CF_FILE, encoding="utf-8-sig") as f:
+        data = json.load(f)
+    for inst in data if isinstance(data, list) else []:
+        if _norm(inst.get("installPath")) == _norm(cfg.get("curseforge_wow_pfad") or cfg["wow_pfad"]):
+            out = {}
+            for a in inst.get("installedAddons") or []:
+                slug = (a.get("webSiteURL") or "").rstrip("/").rsplit("/", 1)[-1]
+                out[slug] = a
+            return out, os.path.getmtime(CF_FILE)
+    return {}, os.path.getmtime(CF_FILE)
+
+
+def toc_version(cfg, folder):
+    if not cfg.get("wow_pfad"):
+        return None
+    d = os.path.join(cfg["wow_pfad"], "Interface", "AddOns", folder)
+    for toc in sorted(glob.glob(os.path.join(d, "*.toc"))):
+        with open(toc, encoding="utf-8", errors="replace") as f:
+            m = re.search(r"^## Version:\s*(.+)$", f.read(), re.M)
+        if m:
+            return m.group(1).strip()
+    return "installiert" if os.path.isdir(d) else None
+
+
+def _file_info(f):
+    if not f:
+        return None
+    sha1 = next((h["value"] for h in f.get("hashes") or [] if h.get("type") == 1), None)
+    return dict(id=f.get("id"), name=f.get("fileName"), datum=(f.get("fileDate") or "")[:10], url=f.get("downloadUrl"),
+                groesse=f.get("fileLength"), sha1=sha1, ordner=[m.get("foldername") for m in f.get("modules") or []])
+
+
+def addon_status(cfg):
+    cf, stand = curseforge_addons(cfg)
+    out = []
+    for a in ADDONS:
+        e = cf.get(a["slug"]) or {}
+        inst, latest = _file_info(e.get("installedFile")), _file_info(e.get("latestFile"))
+        version = toc_version(cfg, a["ordner"])
+        if not version:
+            status = "fehlt"
+        elif latest and version in (latest["name"] or ""):  # Version im Dateinamen = schon die neueste
+            status = "aktuell"
+        elif inst and latest:
+            status = "aktuell" if inst["id"] == latest["id"] else "update"
+        else:
+            status = "unbekannt"
+        out.append(dict(a, version=version, status=status, neueste=latest, bild=e.get("thumbnailUrl"),
+                        seite="https://www.curseforge.com/wow/addons/" + a["slug"]))
+    return dict(addons=out, cf_gefunden=bool(cf), cf_stand=stand)
+
+
+def install_zip(cfg, blob, folders):
+    """Addon-ZIP in Interface\\AddOns entpacken. Alte Ordner wandern nach Interface\\AddOns-Sicherung."""
+    import zipfile
+    if not os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "WTF")):
+        raise RuntimeError("WoW: Forever nicht gefunden - wohin soll das Addon? Erst den WoW-Pfad einstellen.")
+    zf = zipfile.ZipFile(io.BytesIO(blob))
+    names = [n for n in zf.namelist() if n and not n.endswith("/")]
+    tops = {n.replace("\\", "/").split("/", 1)[0] for n in names}
+    for n in names:
+        parts = n.replace("\\", "/").split("/")
+        if n.startswith(("/", "\\")) or ":" in parts[0] or ".." in parts or len(parts) < 2:
+            raise RuntimeError("Die ZIP-Datei sieht nicht wie ein WoW-Addon aus (%s)." % n)
+    if folders and not tops <= set(folders):
+        raise RuntimeError("Unerwartete Ordner in der ZIP-Datei: %s" % ", ".join(sorted(tops - set(folders))))
+    interface = os.path.join(cfg["wow_pfad"], "Interface")
+    addons = os.path.join(interface, "AddOns")
+    os.makedirs(addons, exist_ok=True)
+    temp = os.path.join(interface, "_de-sniper-neu-%d" % int(time.time() * 1000))
+    os.makedirs(temp)
+    try:
+        zf.extractall(temp)
+        backup_root = os.path.join(interface, "AddOns-Sicherung")
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        for top in sorted(tops):
+            dst = os.path.join(addons, top)
+            if os.path.isdir(dst):
+                os.makedirs(backup_root, exist_ok=True)
+                shutil.move(dst, os.path.join(backup_root, "%s-%s" % (top, stamp)))
+                for old in sorted(glob.glob(os.path.join(backup_root, top + "-2*")))[:-3]:  # 3 Sicherungen pro Addon
+                    shutil.rmtree(old, ignore_errors=True)
+            shutil.move(os.path.join(temp, top), dst)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    return sorted(tops)
+
+
+def install_addon(cfg, slug):
+    import hashlib
+    import urllib.request
+    if not os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "WTF")):
+        raise RuntimeError("WoW: Forever nicht gefunden - wohin soll das Addon? Erst den WoW-Pfad einstellen.")
+    st = {a["slug"]: a for a in addon_status(cfg)["addons"]}
+    a = st.get(slug)
+    if not a or not a["neueste"] or not a["neueste"]["url"]:
+        raise RuntimeError("Keine Download-Info von der CurseForge-App. Bitte über die CurseForge-Seite installieren.")
+    f = a["neueste"]
+    if not f["url"].startswith(DOWNLOAD_HOSTS):
+        raise RuntimeError("Unbekannte Download-Adresse: " + f["url"])
+    req = urllib.request.Request(f["url"], headers={"User-Agent": "DE-Sniper/1.0"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        blob = r.read(MAX_ZIP + 1)
+    if len(blob) > MAX_ZIP:
+        raise RuntimeError("Download ist zu groß.")
+    if f["sha1"] and hashlib.sha1(blob).hexdigest().lower() != f["sha1"].lower():
+        raise RuntimeError("Download beschädigt (Prüfsumme passt nicht). Nichts installiert.")
+    tops = install_zip(cfg, blob, f["ordner"])
+    return dict(name=a["name"], datei=f["name"], ordner=tops)
+
+
+# ---------------------------------------------------------------- Zustand fuer die Oberflaeche
+
+def build_state(cfg, full=True):
+    st = dict(cfg=cfg, wow=wow_running(), jetzt=int(time.time()), version=VERSION)
+    if setup_problem(cfg) and autodetect(cfg):  # "Neu laden" sucht nochmal, z. B. nach dem ersten Einloggen
+        save_cfg(cfg)
+    problem = setup_problem(cfg)
+    if problem:
+        st["fehler_titel"], st["fehler"] = problem
+        st.update(chars=characters(cfg) if cfg.get("account") else [], im_spiel={}, andere_targets=0,
+                  bilanz=[], gold_jetzt=None)
+        return st
+    rules, prices, realm = None, {}, ""
+    try:
+        rules = load_rules(cfg)
+        prices, realm = calc_prices(cfg)
+        if not prices:
+            raise RuntimeError("Im ForeverForge-Preisbuch stehen noch keine Entzauber-Mats. Mit dem Verzauberer "
+                               "einloggen, Auktionshaus öffnen, ForeverForge-Scan abwarten, ausloggen.")
+    except Exception as e:  # noqa: BLE001 - als Hinweis in der Oberflaeche zeigen
+        st["fehler_titel"] = "Noch keine AH-Preise" if rules else "Entzaubertabelle fehlt"
+        st["fehler"] = str(e)
+        rules = None
+    if rules:
+        rows = compute(cfg, rules, prices)
+        st.update(rows=rows, summe=totals(rows), realm=realm, itemdb=bool(band_ilvls(cfg)))
+        st["preise"] = [dict(id=i, name=MATS[i][0], art=MATS[i][1], preis=prices[i][0], t=prices[i][1],
+                             quelle=prices[i][2], tief=prices[i][3]) for i in MATS if i in prices]
+        st["preise_stand"] = max((v[1] for v in prices.values()), default=0)
+        st["budget"] = rows[0]["budget"] if rows else None
+        st["ohne_verkaeufe"] = not any(v[2] in ("verkauft", "tief") for v in prices.values())
+        sk = skip_ids(cfg)
+        st["skip_liste"] = None if sk is None else len(sk)
+    if full:
+        st["chars"] = characters(cfg)
+        try:
+            bands, others = current_targets(cfg)
+        except Exception:  # noqa: BLE001 - dann eben ohne Vergleich mit dem Spiel
+            bands, others = {}, 0
+        st.update(im_spiel=bands, andere_targets=others)
+        try:
+            st["bilanz"], st["gold_jetzt"] = load_ledger(cfg)
+        except Exception as e:  # noqa: BLE001
+            st["bilanz"], st["gold_jetzt"], st["bilanz_fehler"] = [], None, str(e)
+    return st
+
+
+def apply_ui(cfg, data):
+    """Werte aus der Oberflaeche uebernehmen (nur bekannte Felder, mit Grenzen)."""
+    if "marge_prozent" in data:
+        cfg["marge_prozent"] = max(1, min(60, int(data["marge_prozent"])))
+    if "salvager" in data:
+        cfg["salvager"] = bool(data["salvager"])
+    if "sparziel_gold" in data:
+        cfg["sparziel_gold"] = max(0, int(data["sparziel_gold"] or 0))
+    if "skip_schwache" in data:
+        cfg["skip_schwache"] = bool(data["skip_schwache"])
+    if "startgold" in data:
+        cfg["startgold"] = max(0, min(100000, int(data["startgold"] or 0)))
+    if isinstance(data.get("baender"), list):
+        for b, u in zip(cfg["baender"], data["baender"]):
+            b["aktiv"] = bool(u.get("aktiv"))
+            b["stueck"] = max(0, min(999, int(u.get("stueck") or 0)))
+
+
+# ---------------------------------------------------------------- Updates (GitHub-Releases)
+
+def _ver(s):
+    """'v1.2.3' -> (1, 2, 3)"""
+    return tuple(int(x) for x in re.findall(r"\d+", s or "")[:3])
+
+
+_update_cache = {}
+
+
+def check_update(force=False):
+    """Neuere Version auf GitHub? dict(version, notes, url, size, digest) oder None.
+    Ohne Internet oder bei Fehlern einfach None. Fragt hoechstens alle 30 Minuten."""
+    now = time.time()
+    if not force and now - _update_cache.get("t", 0) < 1800:
+        return _update_cache.get("info")
+    import urllib.request
+    info = None
+    try:
+        req = urllib.request.Request("https://api.github.com/repos/%s/releases/latest" % REPO,
+                                     headers={"User-Agent": "DE-Sniper/" + VERSION,
+                                              "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            rel = json.loads(r.read(2_000_000))
+        tag = rel.get("tag_name") or ""
+        a = next((a for a in rel.get("assets") or [] if a.get("name") == UPDATE_ASSET), None)
+        if a and _ver(tag) > _ver(VERSION):
+            info = dict(version=tag.lstrip("v"), notes=(rel.get("body") or "").strip()[:3000],
+                        url=a.get("browser_download_url") or "", size=a.get("size") or 0, digest=a.get("digest") or "")
+    except Exception:  # noqa: BLE001 - offline, GitHub-Limit, ...: dann eben kein Hinweis
+        info = None
+    _update_cache.update(t=now, info=info)
+    return info
+
+
+def install_update():
+    """Neueste Version laden, pruefen und die Programmdateien ersetzen. Einstellungen und Python bleiben.
+    Die alten Dateien kommen nach update-sicherung/<alte Version>. Gibt die neue Version zurueck."""
+    import hashlib
+    import urllib.request
+    import zipfile
+    info = check_update(force=True)
+    if not info:
+        raise RuntimeError("Kein neueres Update gefunden (oder keine Verbindung zu GitHub).")
+    if not info["url"].startswith("https://github.com/%s/releases/download/" % REPO):
+        raise RuntimeError("Unbekannte Download-Adresse: " + info["url"])
+    req = urllib.request.Request(info["url"], headers={"User-Agent": "DE-Sniper/" + VERSION})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        blob = r.read(5_000_001)
+    if len(blob) > 5_000_000 or (info["size"] and len(blob) != info["size"]):
+        raise RuntimeError("Download unvollständig. Nichts geändert.")
+    if info["digest"].startswith("sha256:") and hashlib.sha256(blob).hexdigest() != info["digest"][7:].lower():
+        raise RuntimeError("Download beschädigt (Prüfsumme passt nicht). Nichts geändert.")
+    zf = zipfile.ZipFile(io.BytesIO(blob))
+    names = [n for n in zf.namelist() if not n.endswith("/")]
+    if not set(names) <= set(UPDATE_FILES) or not {"de_sniper.pyw", "ui.html"} <= set(names):
+        raise RuntimeError("Das Update enthält unerwartete Dateien. Nichts geändert.")
+    files = {n: zf.read(n) for n in names}
+    compile(files["de_sniper.pyw"], "de_sniper.pyw", "exec")  # kaputte Datei gar nicht erst einspielen
+    backup = os.path.join(HERE, "update-sicherung", VERSION)
+    os.makedirs(backup, exist_ok=True)
+    for n in names:
+        if os.path.exists(os.path.join(HERE, n)):
+            shutil.copy2(os.path.join(HERE, n), os.path.join(backup, n))
+    done = []
+    try:
+        for n, data in files.items():
+            tmp = os.path.join(HERE, n + ".neu")
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, os.path.join(HERE, n))
+            done.append(n)
+    except OSError as e:
+        for n in done:  # halbes Update zuruecknehmen
+            if os.path.exists(os.path.join(backup, n)):
+                shutil.copy2(os.path.join(backup, n), os.path.join(HERE, n))
+        raise RuntimeError("Update ließ sich nicht schreiben (%s). Alte Version bleibt." % e)
+    return info["version"]
+
+
+# ---------------------------------------------------------------- Lokaler Server
+
+class App:
+    def __init__(self, dev=False):
+        self.cfg = load_cfg()
+        self.token = secrets.token_urlsafe(18)
+        self.last_ping = None
+        self.started = time.time()
+        self.dev = dev
+        self.lock = threading.Lock()
+        self.restart = False
+
+
+def _err_text(e):
+    """Meldung fuer die Oberflaeche. Unerwartete Fehler bekommen Funktion und Zeile dazu (fuer Screenshots)."""
+    if isinstance(e, RuntimeError):
+        return str(e)
+    tb = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.endswith("de_sniper.pyw")]
+    where = " (%s, Zeile %d, v%s)" % (tb[-1].name, tb[-1].lineno, VERSION) if tb else ""
+    return "%s: %s%s" % (type(e).__name__, e, where)
+
+
+def make_handler(app):
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):  # pythonw hat keine Konsole
+            pass
+
+        def _send(self, code, body, ctype="application/json; charset=utf-8"):
+            data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _host_ok(self):
+            return self.headers.get("Host", "") in ("127.0.0.1:%d" % self.server.server_port,
+                                                    "localhost:%d" % self.server.server_port)
+
+        def do_GET(self):
+            if not self._host_ok():
+                return self._send(403, {"fehler": "host"})
+            if self.path.split("?")[0] in ("/", "/index.html"):
+                html = read(UI_FILE).replace("__TOKEN__", app.token)
+                return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+            self._send(404, {"fehler": "nicht gefunden"})
+
+        def do_POST(self):
+            if not self._host_ok() or self.headers.get("X-Token") != app.token:
+                return self._send(403, {"fehler": "nicht erlaubt"})
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                data = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                return self._send(400, {"fehler": "kaputte Anfrage"})
+            route = self.path.split("?")[0]
+            app.last_ping = time.time()
+            try:
+                if route == "/api/update":
+                    info = check_update(force=bool(data.get("jetzt"))) if app.cfg.get("update_pruefen", True) else None
+                    return self._send(200, {"version": VERSION, "neu": info})
+                if route == "/api/update/install":
+                    with app.lock:
+                        ver = install_update()
+                    app.restart = True
+                    threading.Thread(target=self.server.shutdown, daemon=True).start()
+                    return self._send(200, {"ok": True, "version": ver})
+                with app.lock:
+                    if route == "/api/ping":
+                        return self._send(200, {"ok": True})
+                    if route == "/api/state":
+                        return self._send(200, build_state(app.cfg))
+                    if route == "/api/compute":
+                        apply_ui(app.cfg, data)
+                        return self._send(200, build_state(app.cfg, full=False))
+                    if route == "/api/char":
+                        for c in characters(app.cfg):
+                            if c["ordner"] == data.get("ordner"):
+                                app.cfg.update(charakter_ordner=c["ordner"], tsm_spieler=c["tsm_spieler"],
+                                               tsm_realm=c["tsm_realm"] or app.cfg["tsm_realm"])
+                                save_cfg(app.cfg)
+                        return self._send(200, build_state(app.cfg))
+                    if route in ("/api/sparziel", "/api/startgold"):
+                        apply_ui(app.cfg, data)
+                        save_cfg(app.cfg)
+                        return self._send(200, {"ok": True})
+                    if route == "/api/write":
+                        apply_ui(app.cfg, data)
+                        if wow_running() and not data.get("bestaetigt"):
+                            return self._send(200, {"frage": "wow"})
+                        rules = load_rules(app.cfg)
+                        prices, _ = calc_prices(app.cfg)
+                        stand = max((v[1] for v in prices.values()), default=0)
+                        if time.time() - stand > PRICE_MAX_AGE and not data.get("alt_ok"):
+                            return self._send(200, {"frage": "alt", "stand": stand})
+                        rows = compute(app.cfg, rules, prices)
+                        bak, n = write_targets(app.cfg, rows)
+                        skip_neu = skip_weg = 0
+                        if skip_ids(app.cfg) is not None:
+                            weak = sorted({i for r in rows for i in r.get("schwach_ids") or []})
+                            skip_neu, skip_weg = write_skip(app.cfg, weak)
+                        save_cfg(app.cfg)
+                        st = build_state(app.cfg)
+                        st["geschrieben"] = dict(n=n, sicherung=os.path.basename(bak), skip_neu=skip_neu,
+                                                 skip_weg=skip_weg)
+                        return self._send(200, st)
+                    if route == "/api/addons":
+                        return self._send(200, addon_status(app.cfg))
+                    if route == "/api/addon/install":
+                        res = install_addon(app.cfg, str(data.get("slug")))
+                        return self._send(200, dict(addon_status(app.cfg), installiert=res))
+                    if route == "/api/addon/seite":
+                        slug = str(data.get("slug"))
+                        if any(a["slug"] == slug for a in ADDONS):
+                            webbrowser.open("https://www.curseforge.com/wow/addons/" + slug)
+                        return self._send(200, {"ok": True})
+                    if route == "/api/quit":
+                        threading.Thread(target=self.server.shutdown, daemon=True).start()
+                        return self._send(200, {"ok": True})
+            except Exception as e:  # noqa: BLE001 - Fehler als Meldung in der Oberflaeche
+                return self._send(200, {"fehler": _err_text(e)})
+            self._send(404, {"fehler": "nicht gefunden"})
+    return H
+
+
+def find_app_browser():
+    """Ein Chromium-Browser fuer ein App-Fenster ohne Adressleiste (Edge, Chrome, Brave, Vivaldi)."""
+    cands = []
+    try:
+        import winreg
+        for exe in ("msedge.exe", "chrome.exe", "brave.exe", "vivaldi.exe"):
+            for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                try:
+                    with winreg.OpenKey(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\\" + exe) as k:
+                        cands.append(winreg.QueryValue(k, None))
+                except OSError:
+                    pass
+    except ImportError:
+        pass
+    pf, pf86, local = os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""), os.environ.get("LOCALAPPDATA", "")
+    cands += [os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe"), os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe"),
+              os.path.join(pf, r"Google\Chrome\Application\chrome.exe"), os.path.join(local, r"Google\Chrome\Application\chrome.exe"),
+              os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe")]
+    for c in cands:
+        if c and os.path.exists(c.strip('"')):
+            return c.strip('"')
+    return None
+
+
+def fatal(msg):
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "Forever DE-Sniper", 0x10)
+    except Exception:  # noqa: BLE001
+        print(msg)
+
+
+def serve(dev=False, port=0):
+    app = App(dev)
+    srv = None
+    for _ in range(40 if port else 1):  # nach einem Update: warten, bis der alte Prozess den Port freigibt
+        try:
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+            break
+        except OSError:
+            time.sleep(0.25)
+    if srv is None:  # Port bleibt belegt: neuer Port, neues Fenster
+        srv, port = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)), 0
+    url = "http://127.0.0.1:%d/" % srv.server_port
+    if dev:
+        print("DE-Sniper laeuft:", url, flush=True)
+    elif port and "--neustart" in sys.argv:
+        pass  # das alte Fenster laedt sich selbst neu
+    else:
+        browser = find_app_browser()
+        if browser:
+            subprocess.Popen([browser, "--app=" + url, "--window-size=1180,940"],
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            webbrowser.open(url)
+
+        def watchdog():  # Fenster zu -> keine Pings mehr -> Programm beenden
+            while True:
+                time.sleep(5)
+                quiet = time.time() - (app.last_ping or app.started)
+                if quiet > (90 if app.last_ping is None else 25):
+                    srv.shutdown()
+                    return
+        threading.Thread(target=watchdog, daemon=True).start()
+    srv.serve_forever()
+    srv.server_close()
+    if app.restart:  # Update eingespielt: neue Version auf demselben Port starten
+        args = [sys.executable, os.path.abspath(__file__), "--port", str(srv.server_port), "--neustart"]
+        if dev:
+            args.append("--dev")
+        subprocess.Popen(args, cwd=HERE, close_fds=True,
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) |
+                         getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+
+
+def make_shortcut():
+    """Desktop-Verknüpfung "DE-Sniper" mit eigenem Icon; startet über pythonw, also ohne Konsolenfenster."""
+    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if not os.path.exists(exe):
+        exe = sys.executable
+    env = dict(os.environ, DS_EXE=exe, DS_SCRIPT=os.path.abspath(__file__), DS_DIR=HERE,
+               DS_ICON=os.path.join(HERE, "de_sniper.ico"))
+    ps = ("$d=[Environment]::GetFolderPath('Desktop'); $p=Join-Path $d 'DE-Sniper.lnk';"
+          "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($p);"
+          "$l.TargetPath=$env:DS_EXE; $l.Arguments='\"'+$env:DS_SCRIPT+'\"'; $l.WorkingDirectory=$env:DS_DIR;"
+          "if (Test-Path -LiteralPath $env:DS_ICON) { $l.IconLocation=$env:DS_ICON+',0' };"
+          "$l.Description='Forever DE-Sniper'; $l.Save(); Write-Output $p")
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=env,
+                       capture_output=True, stdin=subprocess.DEVNULL, encoding="oem", errors="replace")
+    if r.returncode != 0 or not r.stdout.strip():
+        raise RuntimeError("Verknüpfung ging nicht: " + (r.stderr.strip() or "unbekannter Fehler"))
+    return r.stdout.strip()
+
+
+def selftest():
+    cfg = load_cfg()
+    st = build_state(cfg)
+    if st.get("fehler"):
+        print("FEHLER:", st.get("fehler_titel", ""), "-", st["fehler"])
+        print("Einstellungen:", {k: cfg[k] for k in ("wow_pfad", "account", "charakter_ordner", "tsm_spieler", "tsm_realm")})
+        return
+    print("Realm:", st["realm"], "| Mat-Preise:", len(st["preise"]), "| Charaktere:", [c["ordner"] for c in st["chars"]])
+    for r in st["rows"]:
+        print(f"{r['von']}-{r['bis']}: Wert {r['wert']}, Max {r['max']}, Gewinn {r['gewinn']}, {r['stueck']} Stk, "
+              f"{'an' if r['aktiv'] else 'aus'}")
+    print("Summe:", st["summe"], "| im Spiel:", st["im_spiel"], "| andere Targets:", st["andere_targets"])
+    print("Bilanz-Tage:", len(st["bilanz"]), "| Gold jetzt:", st["gold_jetzt"])
+
+
+if __name__ == "__main__":
+    if "--selbsttest" in sys.argv:
+        selftest()
+    elif "--verknuepfung" in sys.argv:
+        try:
+            print("Verknüpfung angelegt:", make_shortcut())
+        except Exception as e:  # noqa: BLE001
+            print(e)
+            sys.exit(1)
+    else:
+        try:
+            port = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 0
+            serve(dev="--dev" in sys.argv, port=port)
+        except Exception as e:  # noqa: BLE001
+            fatal("DE-Sniper konnte nicht starten:\n\n%s" % e)

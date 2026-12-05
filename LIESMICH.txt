@@ -1,0 +1,118 @@
+FOREVER DE-SNIPER
+=================
+Für WoW: Forever. Rechnet die Sniper-Targets von ForeverForge Auction für
+grüne Rüstung zum Entzaubern (am Arcane Salvager) aus und trägt sie ein.
+Ohne KI, läuft komplett auf deinem PC. Internet nur für die Update-Prüfung
+(GitHub) und Addon-Downloads.
+Python ist schon dabei (Ordner "python"), installieren musst du nichts.
+
+BEIM ERSTEN MAL
+1. Die ZIP komplett entpacken, an einen Ort, wo der Ordner bleiben kann
+   (z. B. Dokumente\DE-Sniper). Nicht direkt aus der ZIP starten.
+2. Verknuepfung-anlegen.bat doppelklicken. Danach liegt "DE-Sniper" mit
+   eigenem Icon auf dem Desktop.
+3. Im Spiel brauchst du: TradeSkillMaster, ForeverForge und ForeverForge
+   Auction. Fehlt etwas: Tab "Addons" im Tool.
+4. Mit deinem Verzauberer einloggen, Auktionator öffnen, Scan abwarten,
+   ausloggen. Ohne diesen Scan kann das Tool nichts rechnen und sagt dir
+   das oben im Fenster.
+5. DE-Sniper starten. Beim ersten Mal fragt es, mit wie viel Gold du
+   startest, und verteilt das auf die Level-Bänder.
+
+Das Tool findet WoW, Account und Charakter beim Start selbst. Mehrere
+Charaktere: oben rechts auswählen. Findet es WoW nicht, steht oben ein
+Hinweis; dann in einstellungen.json bei "wow_pfad" den Ordner "_forever_"
+eintragen.
+
+Windows warnt beim ersten Start evtl., weil die .bat-Dateien aus dem
+Internet kommen. Dann "Ausführen" bzw. "Weitere Informationen" >
+"Trotzdem ausführen".
+
+JEDES MAL
+1. Im Spiel: Auktionator öffnen und warten, bis der AH-Scan fertig ist.
+2. Zur Charakterauswahl ausloggen (WoW darf offen bleiben).
+3. DE-Sniper auf dem Desktop starten (oder Start.bat).
+4. Tab "Targets": "In ForeverForge schreiben" klicken.
+5. Einloggen, Sniper-Tab kontrollieren, GO.
+
+Fenster zu = Programm beendet (nach ca. 25 Sekunden von selbst).
+
+TAB "TARGETS"
+- Mat-Preise: was du in den letzten 7 Tagen wirklich bekommen hast (Schnitt
+  deiner Verkäufe laut TSM, neuere zählen mehr), höchstens der Tiefstpreis
+  aus dem letzten ForeverForge-Scan. Ohne eigene Verkäufe: Tiefstpreis minus
+  10 %. (Der Tiefstpreis allein ist zu optimistisch - wer hunderte Mats
+  verkauft, bekommt weniger.) Diese Rechnung hat im Rückblick am besten
+  vorhergesagt, was Mats danach wirklich gebracht haben.
+- Rechnet pro Level-Band, was eine grüne Rüstung im Schnitt an Mats bringt
+  (Entzaubertabelle von TradeSkillMaster, +50 % Extra-Staub/Essenz am Salvager,
+  minus 5 % AH-Gebühr). Mit dem Addon Polestar_ItemDB zählen alle grünen
+  Rüstungen im Band mit ihrem echten Itemlevel.
+- Schwache Items (Itemlevel zu niedrig, bringen weniger als den Max-Preis,
+  z. B. 10 Stück in Lvl 36-40) kommen auf die Skip-Liste des Snipers. Die
+  gilt für alle Sniper-Targets. Nimmst du eins im Spiel wieder runter, trägt
+  das Tool es nicht erneut ein. Schalter aus = das Tool nimmt seine
+  Einträge wieder raus.
+- Max-Preis = dieser Wert minus Sicherheitsabstand (Regler, Standard 8 %),
+  ab 5s auf volle Silber gerundet: Viele stellen genau 11s oder 10.99s ein.
+  Ein Max von 10.90s würde die alle verpassen.
+- Startgold: so viel setzt du pro Lauf ein. Die Stückzahlen sind dann
+  Höchstmengen. Reicht das Gold nicht, kauft jedes Band anteilig weniger
+  ("Gold reicht für 69"). 1g bleibt für Salvager und Gebühren. Feld leer =
+  Stückzahlen von Hand. Unter ca. 10g deckt der Gewinn kaum den Salvager.
+- Pro Band: an/aus, Stückzahl (+/-). Darunter steht, was im Spiel gerade
+  eingetragen ist.
+- Ersetzt im Sniper nur die Level-Bänder "Armor - Uncommon - lvl X-Y".
+  Alle anderen Targets bleiben, wie sie sind. Hat der Charakter den Sniper
+  noch nie geöffnet, legt das Tool die Target-Liste an.
+- Sicherung vor jedem Schreiben: ForeverForge_Auction.lua.de-tool-DATUM.bak
+  im jeweiligen SavedVariables-Ordner (Charakter: 5 bleiben, Account: 3).
+  Nach dem Schreiben liest das Tool die Datei nochmal. Steht nicht genau das
+  drin, was rein sollte, kommt die Sicherung zurück.
+- Ist der letzte AH-Scan älter als 24 Stunden, fragt das Tool vorher nach.
+
+UPDATES
+Beim Start fragt das Tool bei GitHub nach, ob es eine neue Version gibt
+(github.com/inf1nit3/forever-de-sniper). Gibt es eine, steht oben rechts
+"Update X.Y.Z". Klick = Änderungen ansehen, "Jetzt aktualisieren" lädt die
+neuen Programmdateien, prüft sie und startet neu. Einstellungen und der
+Ordner "python" bleiben. Die alte Version liegt danach in
+"update-sicherung". Dabei geht nur die normale Anfrage an GitHub raus
+(deine IP sieht GitHub, sonst nichts). Abschalten: in einstellungen.json
+"update_pruefen": false.
+
+TAB "BILANZ"
+Gold-Plus pro Tag aus deinem echten Goldstand (Gold-Log von TSM), dazu die
+verkauften Mats, Gold am Tagesende und dein Sparziel (z. B. Mount).
+"Gekauft laut TSM" ist nur grob: TSM speichert Sniper-Käufe teils doppelt.
+
+TAB "ADDONS"
+Zeigt ForeverForge Auction, ForeverForge, Disenchant Helper und Disenchant
+Tracker: installiert? aktuell? Der Knopf lädt die Datei von CurseForge
+(edge.forgecdn.net) und prüft sie. Die Versionsinfo kommt aus der
+CurseForge-App; ohne die App gibt es nur den Knopf zur CurseForge-Seite.
+Alte Addon-Ordner wandern nach Interface\AddOns-Sicherung (3 bleiben).
+Die neue Version gilt nach einem WoW-Neustart.
+
+EINSTELLUNGEN
+einstellungen.json entsteht beim ersten Start: WoW-Pfad, Account, Charakter,
+Bänder, Stückzahlen, Abstand, Sparziel. Das meiste geht auch im Fenster.
+Löschen = alles wieder automatisch.
+
+WICHTIG
+- Nur schreiben, wenn du ausgeloggt bist. Im Spiel überschreibt WoW die Datei
+  beim Ausloggen wieder. Läuft WoW, fragt das Tool vorher nach.
+- Kaufen geht weiter nur per Mausrad/Taste im Spiel. Automatisch kaufen kann
+  kein Addon und kein Tool (Blizzard-Regel).
+- Das App-Fenster braucht Edge, Chrome oder Brave. Sonst öffnet es sich als
+  normaler Browser-Tab.
+- Die Zahlen sind Schätzungen aus deinem letzten Scan, keine Garantie.
+  "Erwarteter Gewinn" ist der Wert, wenn alles genau zum Max-Preis gekauft
+  wird. Meist kauft der Sniper billiger, dann ist es mehr.
+- Fehlersuche: im Ordner eine Konsole öffnen und
+  python\python.exe de_sniper.pyw --selbsttest
+  Fehler bitte mit Screenshot melden: unten im Fenster steht die Version.
+
+DABEI
+Python 3.14.10 (embeddable, unverändert von python.org) im Ordner "python",
+Lizenz: python\LICENSE.txt.

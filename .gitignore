@@ -1,0 +1,8 @@
+# persoenlich / lokal
+einstellungen.json
+update-sicherung/
+*.bak
+# kommt nur in die Release-ZIP (eingebettetes Python von python.org)
+python/
+dist/
+__pycache__/

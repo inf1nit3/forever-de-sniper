@@ -1,0 +1,37 @@
+# Forever DE-Sniper
+
+Für **WoW: Forever**. Rechnet die Sniper-Targets von *ForeverForge Auction* für grüne Rüstung zum Entzaubern am Arcane Salvager aus und trägt sie ein. Dazu eine Bilanz aus deinem echten Goldstand (TradeSkillMaster).
+
+## Download
+
+**[DE-Sniper.zip (neueste Version)](https://github.com/inf1nit3/forever-de-sniper/releases/latest/download/DE-Sniper.zip)**
+
+1. ZIP komplett entpacken, z. B. nach `Dokumente\DE-Sniper`.
+2. `Verknuepfung-anlegen.bat` doppelklicken → „DE-Sniper“ liegt auf dem Desktop.
+3. Im Spiel: TradeSkillMaster, ForeverForge und ForeverForge Auction. Mit dem Verzauberer das Auktionshaus öffnen, Scan abwarten, ausloggen.
+4. DE-Sniper starten, Startgold eingeben, „In ForeverForge schreiben“.
+
+Python ist dabei, installieren musst du nichts. Updates kommen danach über den Knopf oben rechts im Tool.
+Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
+
+## Was es macht – und was nicht
+
+- Liest nur Dateien aus dem WoW-Ordner (ForeverForge-Preisbuch, TSM-Entzaubertabelle, TSM-Buchhaltung).
+- Schreibt nur die Level-Bänder in den ForeverForge-Sniper (und schwache Items auf dessen Skip-Liste), mit Sicherung und Kontrolle nach dem Schreiben. Nur bei ausgeloggtem Charakter.
+- Steuert das Spiel nicht und kauft nichts. Gekauft wird weiter von dir im Spiel.
+- Keine KI, kein Konto, keine Daten nach außen. Online nur für die Update-Prüfung (GitHub) und Addon-Downloads auf Knopfdruck.
+
+## Wie die Max-Preise entstehen
+
+- Mat-Preis = Schnitt deiner eigenen Verkäufe der letzten 7 Tage (neuere zählen mehr), höchstens der Tiefstpreis im AH. Ohne eigene Verkäufe: Tiefstpreis − 10 %.
+- Wert pro Band = Durchschnitt aller grünen Rüstungen im Band (Entzaubertabelle von TSM, +50 % Extra-Staub/Essenz am Salvager, −5 % AH-Gebühr).
+- Max-Preis = Wert − 8 %, ab 5s auf volle Silber gerundet (Verkäufer stellen oft genau 11s oder 10.99s ein).
+
+## Release bauen (für Entwickler)
+
+```
+python release.py
+gh release create vX.Y.Z dist/DE-Sniper.zip dist/DE-Sniper-update.zip --notes "..."
+```
+
+`VERSION` in `de_sniper.pyw` muss zum Tag passen. Der Ordner `python/` (python-3.14.x-embed-amd64 von python.org) ist nicht im Repo, nur in der Release-ZIP.
