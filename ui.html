@@ -149,6 +149,25 @@ table.data th:first-child,table.data td:first-child{text-align:left}
 .modal input.big{width:120px;height:44px;font-size:22px;font-weight:700;text-align:right;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);outline:none}
 .goal input{width:70px;padding:4px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);text-align:right}
 
+/* Laeufe */
+.runbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.verdict{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:var(--r);margin-bottom:14px;border:1px solid var(--line2)}
+.verdict.good{background:rgba(83,197,86,.08);border-color:rgba(83,197,86,.35)}
+.verdict.warn{background:rgba(251,179,21,.08);border-color:rgba(251,179,21,.35)}
+.verdict.bad{background:rgba(235,98,99,.09);border-color:rgba(235,98,99,.4)}
+.verdict .ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px}
+.verdict.good .ic{background:rgba(83,197,86,.18);color:var(--good)}
+.verdict.warn .ic{background:rgba(251,179,21,.16);color:var(--warn)}
+.verdict.bad .ic{background:rgba(235,98,99,.18);color:var(--bad)}
+.verdict .lab{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;font-weight:700}
+.verdict.good .lab{color:var(--good)} .verdict.warn .lab{color:var(--warn)} .verdict.bad .lab{color:var(--bad)}
+.verdict h3{margin:2px 0 6px;font-size:17px}
+.verdict ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.55}
+.luck{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+.luckline{font-size:13.5px;color:var(--muted);margin:8px 0 0;line-height:1.5}
+.luckline b{color:var(--text);font-weight:600}
+.warnc{color:var(--warn)}
+
 /* Tooltip, Modal, Toast */
 #tip{position:fixed;pointer-events:none;z-index:20;background:#0d1729;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:12.5px;
   box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .12s;max-width:280px}
@@ -247,6 +266,7 @@ table.data th:first-child,table.data td:first-child{text-align:left}
 
   <div class="tabs" role="tablist">
     <button class="tab on" data-tab="targets">Targets</button>
+    <button class="tab" data-tab="laeufe">Läufe</button>
     <button class="tab" data-tab="bilanz">Bilanz</button>
     <button class="tab" data-tab="addons">Addons <span class="badge hidden" id="addonBadge"></span></button>
   </div>
@@ -298,6 +318,30 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       <h2>Mat-Preise</h2>
       <p class="sub" id="matsSub">&nbsp;</p>
       <div class="mats" id="mats"></div>
+    </div>
+  </section>
+
+  <!-- LAEUFE -->
+  <section id="v-laeufe" class="hidden">
+    <div class="runbar">
+      <select id="runSel" class="select" title="Welcher Lauf" aria-label="Lauf auswählen"></select>
+      <span class="muted" id="runSub">&nbsp;</span>
+    </div>
+    <div class="card hidden" id="runEmpty"><div class="empty" id="runEmptyT"></div></div>
+    <div id="runBody">
+      <div class="verdict" id="runVerdict"></div>
+      <div class="grid4">
+        <div class="card kpi"><div class="lab">Bezahlt</div><div class="val" id="rPaid">–</div><div class="hint" id="rPaidH">&nbsp;</div></div>
+        <div class="card kpi"><div class="lab">Mats-Wert</div><div class="val" id="rVal">–</div><div class="hint" id="rValH">&nbsp;</div></div>
+        <div class="card kpi accent"><div class="lab">Gewinn</div><div class="val" id="rProfit">–</div><div class="hint" id="rProfitH">&nbsp;</div></div>
+        <div class="card kpi"><div class="lab">Knapp am Limit</div><div class="val" id="rTight">–</div><div class="hint">Items, die mehr als 90 % ihres Werts kosteten</div></div>
+      </div>
+      <div class="card" id="runBandsCard"><h2>Pro Level-Band</h2>
+        <p class="sub">Wert = was ein Item beim Entzaubern im Schnitt bringt, zu deinen heutigen Mat-Preisen und nach 5 % AH-Gebühr. Knapp am Limit = weniger als 10 % unter dem Wert gekauft.</p>
+        <div class="tablewrap"><table class="data"><thead><tr><th>Band</th><th>Items</th><th>Ø bezahlt</th><th>Ø Wert</th><th>Gewinn pro Item</th><th>Knapp am Limit</th></tr></thead><tbody id="runBands"></tbody></table></div>
+      </div>
+      <div class="card" style="margin-top:14px" id="runLuckCard"><h2>Glück oder Pech beim Entzaubern?</h2>
+        <p class="sub" id="runLuckSub">&nbsp;</p><div id="runLuck"></div></div>
     </div>
   </section>
 
@@ -453,7 +497,7 @@ function renderAll(){
     : "Itemlevel zu niedrig für ihr Band · Skip-Liste gilt für alle Sniper-Targets";
   const mine = S.gold_jetzt && Math.floor(S.gold_jetzt[0] / 10000);
   $("budgetMine").textContent = `= mein Gold (${mine}g)`; $("budgetMine").classList.toggle("hidden", !mine);
-  renderRows(); updateRows(); updateSummary(); renderMats(); renderBilanz();
+  renderRows(); updateRows(); updateSummary(); renderMats(); renderBilanz(); renderRuns();
   if (!WZ.shown && !S.cfg.einfuehrung) openWizard("start");
   else if (S.rows && S.cfg.startgold == null && !$("wiz").classList.contains("on") && !TOUR.on) askStartgold();
 }
@@ -571,6 +615,102 @@ function renderGold(){
   for (const id of ["kGoalBar", "bGoalBar"]) { $(id).classList.toggle("hidden", !goal); $(id).firstElementChild.style.width = pct + "%"; }
   $("goal").value = S.cfg.sparziel_gold || "";
 }
+
+// ---------- Laeufe: hat der letzte Lauf Gewinn gebracht, und woran lag es?
+const RUN = {start: null};  // null = immer den neuesten Lauf zeigen
+function whenTxt(ts){
+  const d = new Date(ts * 1000), now = new Date(), t = d.toTimeString().slice(0, 5);
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  return (diff === 0 ? "Heute" : diff === 1 ? "Gestern" : String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0") + ".") + " " + t;
+}
+const signC = c => (c >= 0 ? "+" : "") + coins(c);
+function renderRuns(){
+  const L = S.laeufe || [], has = L.length > 0;
+  $("runEmpty").classList.toggle("hidden", has); $("runBody").classList.toggle("hidden", !has);
+  $("runSel").classList.toggle("hidden", !has);
+  if (!has) {
+    $("runEmptyT").innerHTML = S.laeufe_fehler ? esc(S.laeufe_fehler)
+      : "Noch keine Sniper-Käufe in den letzten 7 Tagen.<br>Nach dem nächsten Lauf: ausloggen, dann hier oben auf „Neu laden“.";
+    $("runSub").textContent = ""; return;
+  }
+  let i = RUN.start == null ? L.length - 1 : L.findIndex(r => r.start === RUN.start);
+  if (i < 0) i = L.length - 1;
+  $("runSel").innerHTML = L.map((r, k) => `<option value="${k}">${whenTxt(r.start)} · ${r.n + r.andere} Items · ${r.gewinn >= 0 ? "+" : "−"}${coinsTxt(Math.abs(r.gewinn))}</option>`).reverse().join("");
+  $("runSel").value = i;
+  renderRun(L[i], i === L.length - 1);
+}
+function renderRun(r, last){
+  const end = new Date(r.ende * 1000).toTimeString().slice(0, 5);
+  $("runSub").textContent = `${whenTxt(r.start)} bis ${end} · Käufe laut TradeSkillMaster`;
+  const u = r.urteil, lab = {good: "Gut", warn: "Achtung", bad: "Schlecht"}[u.stufe];
+  $("runVerdict").className = "verdict " + u.stufe;
+  $("runVerdict").innerHTML = `<span class="ic">${u.stufe === "good" ? "✓" : "!"}</span><div><div class="lab">${lab}</div><h3>${esc(u.titel)}</h3>`
+    + `<ul>${u.punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>`;
+  const D = r.det && r.det.passt ? r.det : null, wert = D ? D.ist : r.wert;
+  $("rPaid").innerHTML = coins(r.bezahlt);
+  $("rPaidH").innerHTML = `${r.n} grüne Rüstungen${r.n ? " · Ø " + coins(r.bezahlt / r.n) : ""}`
+    + (r.andere ? `<br>${r.andere} andere Items (${coins(r.andere_bezahlt)}) nicht mitgerechnet` : "");
+  $("rVal").innerHTML = coins(wert);
+  $("rValH").innerHTML = D ? `wirklich bekommen · im Schnitt wären es ${coins(D.erwartet)}` : "so viel bringen die Items im Schnitt · zu heutigen Preisen";
+  $("rProfit").innerHTML = r.doppelt ? `<span class="dim">${signC(r.gewinn)}?</span>` : `<span class="${r.gewinn >= 0 ? "up" : "down"}">${signC(r.gewinn)}</span>`;
+  $("rProfitH").innerHTML = (r.n ? signC(r.gewinn / r.n) + " pro Item" : "") + (r.salvager_kosten ? ` · Salvager (${coins(r.salvager_kosten)}) abgezogen` : "")
+    + (r.doppelt ? `<br><span class="warnc">unsicher: TSM hat wohl Käufe doppelt gespeichert</span>` : `<br>wenn die Mats 10 % billiger weggehen: ${signC(r.gewinn - wert * 0.1)}`);
+  const kq = r.n ? Math.round(r.knapp / r.n * 100) : 0;
+  $("rTight").innerHTML = `<span class="${kq >= 50 ? "warnc" : ""}">${kq} %</span>`;
+  $("runBands").innerHTML = r.baender.map(b => {
+    const k = b.knapp / b.n * 100, g = (b.wert - b.bezahlt) / b.n;
+    return `<tr><td><b>${b.von}–${b.bis}</b></td><td>${b.n}</td><td>${coins(b.bezahlt / b.n)}</td><td>${coins(b.wert / b.n)}</td>
+      <td class="${g >= 0 ? "up" : "down"}">${signC(g)}</td>
+      <td><span class="bar" style="justify-content:flex-end"><span class="track"><span style="width:${k}%;background:${k >= 50 ? "var(--warn)" : "var(--pos)"}"></span></span><span class="num" style="min-width:40px">${Math.round(k)} %</span></span></td></tr>`;
+  }).join("") || `<tr><td colspan="6"><div class="empty">Keine grüne Rüstung in diesem Lauf</div></td></tr>`;
+  renderLuck(r, last);
+}
+function renderLuck(r, last){
+  const D = r.det, el = $("runLuck"), sub = $("runLuckSub");
+  el.innerHTML = "";
+  if (!last) { sub.textContent = "Gibt es nur für den letzten Lauf: Der Disenchant Tracker merkt sich nur deine letzte Spielsitzung."; return; }
+  if (!D) {
+    sub.innerHTML = "Dafür braucht das Tool das Addon <b>Disenchant Tracker</b>. Es zählt, was beim Entzaubern rauskommt.";
+    el.innerHTML = `<button class="ghost small" data-go-addons>Zum Tab Addons</button>`; return;
+  }
+  if (!D.passt) {
+    sub.textContent = D.n ? `Passt nicht zu diesem Lauf: In deiner letzten Spielsitzung hast du ${D.n} Items entzaubert, gekauft wurden ${r.n}. Kaufen und entzaubern in derselben Sitzung, dann klappt der Vergleich.`
+      : "In deiner letzten Spielsitzung hast du noch nichts entzaubert. Erst entzaubern, dann ausloggen und hier neu laden.";
+    return;
+  }
+  sub.textContent = "Was beim Entzaubern rauskam, verglichen mit dem Schnitt. Etwas drüber oder drunter ist normal.";
+  const a = D.salvager_anteil;
+  const salv = a >= 70 ? "hat gewirkt" : a >= 30 ? `wirkte nur bei etwa ${a} % der Items` : "fehlte";
+  el.innerHTML = `<div class="luck"><div>${luckStrip(D)}
+      <p class="luckline">Heller Bereich: So weit schwankt es normal. Zwei von drei Läufen landen darin.</p>
+      <p class="luckline">Salvager-Bonus: <b class="${a < 70 ? "warnc" : ""}">${salv}</b> · ${D.n} Items entzaubert</p>
+      ${D.gold_start != null ? `<p class="luckline">Gold in dieser Spielsitzung: <b>${coins(D.gold_start)}</b> → <b>${coins(D.gold_ende)}</b></p>` : ""}</div>
+    <div class="tablewrap" style="margin-top:0"><table class="data"><thead><tr><th>Mat</th><th>Bekommen</th><th>Im Schnitt</th><th>Wert</th></tr></thead><tbody>
+      ${D.mats.map(m => `<tr><td>${esc(m.name)}</td><td>${m.bekommen}</td><td>${m.erwartet.toLocaleString("de-DE", {maximumFractionDigits: 1})}</td><td>${coins(m.wert)}</td></tr>`).join("")}
+    </tbody></table></div></div>`;
+}
+function luckStrip(D){
+  const w = 520, h = 66, pad = 14, sd = Math.max(D.sd, 1);
+  const lo = D.erwartet - 3 * sd, hi = D.erwartet + 3 * sd;
+  const x = v => pad + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (w - 2 * pad);
+  const xi = x(D.ist), anchor = xi < pad + 80 ? "start" : xi > w - pad - 80 ? "end" : "middle";
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img" aria-label="Bekommen ${coinsTxt(D.ist)}, im Schnitt ${coinsTxt(D.erwartet)}">
+    <text x="${pad}" y="12" font-size="11" fill="var(--dim)">Pech</text>
+    <text x="${w - pad}" y="12" text-anchor="end" font-size="11" fill="var(--dim)">Glück</text>
+    <text x="${x(D.erwartet)}" y="12" text-anchor="middle" font-size="11.5" fill="var(--muted)">Schnitt ${coinsTxt(D.erwartet)}</text>
+    <rect x="${pad}" y="24" width="${w - 2 * pad}" height="10" rx="5" fill="rgba(255,255,255,.06)"/>
+    <rect x="${x(D.erwartet - sd)}" y="24" width="${x(D.erwartet + sd) - x(D.erwartet - sd)}" height="10" rx="5" fill="rgba(255,255,255,.17)"/>
+    <line x1="${x(D.erwartet)}" x2="${x(D.erwartet)}" y1="18" y2="40" stroke="var(--muted)" stroke-width="2"/>
+    <circle cx="${xi}" cy="29" r="7" fill="var(--accent-hi)" stroke="var(--panel)" stroke-width="2"/>
+    <text x="${xi}" y="58" text-anchor="${anchor}" font-size="12" font-weight="700" fill="var(--text)">bekommen ${coinsTxt(D.ist)}</text>
+  </svg>`;
+}
+$("runSel").onchange = () => {
+  const L = S.laeufe || [], i = +$("runSel").value;
+  RUN.start = i === L.length - 1 ? null : L[i].start; renderRuns();
+};
+$("runLuck").onclick = e => { if (e.target.closest("[data-go-addons]")) document.querySelector('.tab[data-tab="addons"]').click(); };
 
 // ---------- Bilanz
 function renderBilanz(){
@@ -772,9 +912,7 @@ $("goal").onchange = async () => {
 };
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
-  $("v-targets").classList.toggle("hidden", t.dataset.tab !== "targets");
-  $("v-bilanz").classList.toggle("hidden", t.dataset.tab !== "bilanz");
-  $("v-addons").classList.toggle("hidden", t.dataset.tab !== "addons");
+  for (const v of ["targets", "laeufe", "bilanz", "addons"]) $("v-" + v).classList.toggle("hidden", t.dataset.tab !== v);
   $("actionbar").classList.toggle("hidden", t.dataset.tab !== "targets");
   if (t.dataset.tab === "addons") loadAddons();
 });
@@ -926,13 +1064,14 @@ const TOUR_STEPS = [
   {el: () => $("help"), t: "Hilfe", p: "Einrichtung und diese Tour startest du hier jederzeit wieder."},
   {el: () => $("reload"), t: "Neu laden", p: "Nach einem neuen Scan oder neuen Verkäufen hier klicken. Dann rechnet das Tool mit den frischen Daten."},
   {el: () => $("kpis"), t: "Überblick", p: "<b>Items pro Lauf</b>: so viele kauft der Sniper höchstens. <b>Höchstens ausgeben</b>: wenn alles zum Max-Preis gekauft wird. <b>Erwarteter Gewinn</b>: mindestens, meist kauft der Sniper billiger. <b>Gold jetzt</b>: laut TradeSkillMaster."},
-  {el: () => $("marge").closest(".ctl"), t: "Sicherheitsabstand", p: "Max-Preis = Mats-Wert minus dieser Abstand. <b>Kleiner</b> = mehr Käufe, aber weniger Gewinn pro Item. <b>Größer</b> = sicherer, aber weniger Käufe. 8 % hat im Rückblick am meisten gebracht."},
+  {el: () => $("marge").closest(".ctl"), t: "Sicherheitsabstand", p: "Max-Preis = Mats-Wert minus dieser Abstand. <b>Kleiner</b> = mehr Käufe, aber weniger Gewinn pro Item. <b>Größer</b> = sicherer, aber weniger Käufe. 8 % hat bis zum 04.12. am meisten gebracht. Zeigt der Tab <b>Läufe</b> viele Käufe knapp am Limit, stell ihn größer."},
   {el: () => $("budget").closest(".ctl"), t: "Startgold", p: "So viel setzt du pro Lauf ein. Das Tool verteilt es auf die Bänder. „= mein Gold“ übernimmt dein aktuelles Gold. Leer = Stückzahlen selbst einstellen."},
   {el: () => $("salv").closest(".ctl"), t: "Arcane Salvager", p: "An, wenn du am Salvager entzauberst: 50 % Chance auf Extra-Staub oder -Essenz. Dann sind die Items mehr wert und die Max-Preise höher."},
   {el: () => $("skipCtl"), t: "Schwache Items", p: "Manche grüne Rüstung hat ein zu niedriges Itemlevel für ihr Band und bringt weniger, als der Max-Preis kostet. Die setzt das Tool auf die <b>Skip-Liste</b> des Snipers."},
   {el: () => $("bandsCard"), t: "Level-Bänder", p: "Eine Zeile pro Bereich (benötigtes Level). <b>An</b>: Band kaufen ja/nein. <b>Mats-Wert</b>: was ein Item im Schnitt bringt (Maus drauf = Details). <b>Max-Preis</b>: so viel zahlt der Sniper höchstens. <b>Stück</b>: wie viele pro Lauf. <b>bis zu</b>: was gerade im Spiel steht."},
   {el: () => $("matsCard"), t: "Mat-Preise", p: "Mit diesen Preisen rechnet das Tool: dein Verkaufsschnitt der letzten 7 Tage, höchstens der AH-Tiefstpreis. Durchgestrichen = Tiefstpreis im AH."},
   {el: () => $("write"), t: "In ForeverForge schreiben", p: "Trägt die Bänder in den Sniper ein, mit Sicherung und Kontrolle. Danach: einloggen, ForeverForge Auction → Tab „Sniper“ → GO."},
+  {el: () => document.querySelector('.tab[data-tab="laeufe"]'), t: "Läufe", p: "Prüft jeden Sniper-Lauf: was du bezahlt hast, was die Mats wert sind und ob du <b>Pech beim Entzaubern</b> hattest oder <b>zu teuer eingekauft</b> hast."},
   {el: () => document.querySelector('.tab[data-tab="bilanz"]'), t: "Bilanz", p: "Dein echtes Gold-Plus pro Tag, verkaufte Mats und dein Sparziel, z. B. fürs Mount."},
   {el: () => document.querySelector('.tab[data-tab="addons"]'), t: "Addons", p: "Zeigt, ob die nötigen Addons da und aktuell sind, und installiert sie mit einem Klick."},
 ];

@@ -23,6 +23,7 @@ import glob
 import http.server
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -36,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.1.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.1.0
+VERSION = "1.2.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.2.0
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -423,12 +424,13 @@ def calc_prices(cfg):
 _itemdb_cache = {}
 
 
-def band_ilvls(cfg):
-    """{benoetigtes Level: [(itemID, Itemlevel) aller gruenen Ruestungen]} aus Polestar_ItemDB, {} ohne das Addon."""
+def _polestar(cfg):
+    """Polestar_ItemDB: ({itemID: (Itemlevel, benoetigtes Level, Qualitaet, Klasse)},
+    {benoetigtes Level: [(itemID, Itemlevel) aller gruenen Ruestungen]}), beides leer ohne das Addon."""
     base = os.path.join(cfg.get("wow_pfad") or "?", "Interface", "AddOns", "Polestar_ItemDB")
     files = [os.path.join(base, f) for f in ("Items.lua", "Forever.lua") if os.path.exists(os.path.join(base, f))]
     if not files:
-        return {}
+        return {}, {}
     key = tuple((f, os.path.getmtime(f)) for f in files)
     if key not in _itemdb_cache:
         items = {}
@@ -446,8 +448,18 @@ def band_ilvls(cfg):
             if quality == 2 and cls == 4:  # gruen, Ruestung
                 by_req[req].append((iid, ilvl))
         _itemdb_cache.clear()
-        _itemdb_cache[key] = dict(by_req)
+        _itemdb_cache[key] = (items, dict(by_req))
     return _itemdb_cache[key]
+
+
+def band_ilvls(cfg):
+    """{benoetigtes Level: [(itemID, Itemlevel) aller gruenen Ruestungen]} aus Polestar_ItemDB, {} ohne das Addon."""
+    return _polestar(cfg)[1]
+
+
+def item_db(cfg):
+    """{itemID: (Itemlevel, benoetigtes Level, Qualitaet, Klasse)} aus Polestar_ItemDB, {} ohne das Addon."""
+    return _polestar(cfg)[0]
 
 
 # ---------------------------------------------------------------- Entzaubertabelle (TSM, Forever)
@@ -857,6 +869,28 @@ def _tsm_string(text, key):
     return text[i:j].replace("\\n", "\n")
 
 
+def _gold_points(text, me):
+    """Goldverlauf aus TSM: [(zeit, kupfer)], sortiert. TSM rundet auf volle Gold."""
+    pts = []
+    m = re.search(r'\["s@%s - [^"]*@internalData@goldLog"\] = "([^"]*)"' % re.escape(me), text)
+    if m:
+        for line in m.group(1).split("\\n")[1:]:
+            if "," in line:
+                minute, copper = line.split(",")
+                pts.append((int(minute) * 60, int(copper)))
+    pts.sort()
+    return pts
+
+
+def _gold_at(pts, ts):
+    g = None
+    for t, c in pts:
+        if t > ts:
+            break
+        g = c
+    return g
+
+
 def load_ledger(cfg, days=14):
     p = paths(cfg)["tsm_sv"]
     if not os.path.exists(p):
@@ -884,14 +918,7 @@ def load_ledger(cfg, days=14):
             a["n_mat"] += int(r["quantity"]); a["mat"] += c
     # TSM speichert Sniper-Kaeufe teils mehrfach (04.12.: 106g "gekauft" in einer Stunde bei 60g im Beutel).
     # Der Gewinn kommt deshalb aus dem Goldstand, nicht aus "verkauft minus bezahlt".
-    pts = []
-    m = re.search(r'\["s@%s - [^"]*@internalData@goldLog"\] = "([^"]*)"' % re.escape(me), text)
-    if m:
-        for line in m.group(1).split("\\n")[1:]:
-            if "," in line:
-                minute, copper = line.split(",")
-                pts.append((int(minute) * 60, int(copper)))
-    pts.sort()
+    pts = _gold_points(text, me)
     gold_now = (pts[-1][1], pts[-1][0]) if pts else None
     mm = re.search(r'\["s@%s - [^"]*@internalData@money"\] = (\d+)' % re.escape(me), text)
     if mm:
@@ -919,6 +946,273 @@ def load_ledger(cfg, days=14):
                              gold=end, plus=(end - before) if end is not None and before is not None else None))
         d += dt.timedelta(days=1)
     return rows, gold_now
+
+
+# ---------------------------------------------------------------- Lauf-Check
+# Gelernt am 05.12.: Ein Lauf brachte nur ~+3g auf 29g Einsatz. Frage: Pech beim Entzaubern oder zu teuer
+# eingekauft? Die Mats lagen genau im Schnitt (32,43g bekommen, erwartet 32,46g, normal sind +-2,6g), aber
+# 130 von 178 Items im Band 21-25 kosteten 12,50-13s bei ~14s Wert: Es gab kaum noch billige Angebote.
+# Der Lauf-Check rechnet das fuer jeden Lauf nach, damit man es selbst sieht.
+
+RUN_GAP = 45 * 60        # Kaeufe mit mehr Abstand gehoeren zu verschiedenen Laeufen
+RUN_DAYS = 7
+KNAPP = 0.90             # bezahlt >= 90 % des Mat-Werts: knapp am Limit (weniger als 10 % Abstand)
+SALVAGER_KOSTEN = 7000   # ~70s pro Lauf, wenn im Lauf selbst kein Salvager gekauft wurde
+
+
+def de_stats(rules, prices, ilvl, salvager):
+    """Was ein Item beim Entzaubern im Schnitt bringt: ({mat: stueck}, wert, varianz des werts), oder None,
+    wenn ein Preis fehlt. Wert in Kupfer nach 5 % AH-Gebuehr, gleiche Rechnung wie armor_value."""
+    comp = composition(rules, ilvl)
+    if not comp or any(r["mat"] not in prices for r in comp):
+        return None
+    exp, e1, e2 = collections.Counter(), 0.0, 0.0
+    for r in comp:
+        amts = range(r["mn"], r["mx"] + 1)
+        outs = [(a, 1 / len(amts)) for a in amts]
+        if salvager and r["mat"] not in SHARDS:
+            outs = [(a + b, w * (SALVAGER_CHANCE if b else 1 - SALVAGER_CHANCE)) for a, w in outs for b in (0, 1)]
+        p = prices[r["mat"]][0] * (1 - AH_CUT)
+        for a, w in outs:
+            pw = r["rate"] * w
+            exp[r["mat"]] += pw * a
+            e1 += pw * a * p
+            e2 += pw * (a * p) ** 2
+    return exp, e1, max(0.0, e2 - e1 * e1)
+
+
+def _num(block, key):
+    m = re.search(r'\["%s"\] = (-?[\d.]+)' % key, block)
+    return int(float(m.group(1))) if m else None
+
+
+def detracker_session(cfg, tsm_text):
+    """Letzte Spielsitzung laut Disenchant Tracker (Addon DETracker), oder None.
+    dict(n=entzaubert, mats={itemID: stueck}, gold_start, gold_ende, t=gespeichert um).
+    Der Tracker speichert pro Charakter-ID ohne Namen. Den richtigen Charakter erkennt man am Goldstand:
+    Beim Ausloggen schreiben ihn TSM und der Tracker gleich."""
+    p = os.path.join(account_dir(cfg), "SavedVariables", "DETracker.lua")
+    mm = re.search(r'\["s@%s - [^"]*@internalData@money"\] = (\d+)' % re.escape(cfg.get("tsm_spieler") or "?"), tsm_text)
+    if not mm or not os.path.exists(p):
+        return None
+    text = read(p)
+    root = _root(text, "DE_DB")
+    if not root:
+        return None
+    for key in re.findall(r'\["(Player-[\w-]+)"\] = \{', text[root[0]:root[1]]):
+        span = _child(text, root, key)
+        if not span:
+            continue
+        block = text[span[0]:span[1]]
+        if _num(block, "sessionCurrentGold") != int(mm.group(1)):
+            continue
+        sm = _child(text, span, "sessionMaterials")
+        mats = {int(i): int(n) for i, n in re.findall(r"\[(\d+)\] = (\d+)", text[sm[0]:sm[1]])} if sm else {}
+        return dict(n=_num(block, "sessionItemsDestroyed") or 0, mats=mats, gold_start=_num(block, "sessionStartingGold"),
+                    gold_ende=_num(block, "sessionCurrentGold"), t=int(os.path.getmtime(p)))
+    return None
+
+
+def _urteil(run, salvager):
+    """Kurzes Urteil fuer die Oberflaeche: dict(stufe=good|warn|bad, titel, punkte=[saetze])."""
+    n = run["n"]
+    knapp = run["knapp"] / n if n else 0
+    d = run.get("det") or {}
+    ok = bool(d.get("passt"))
+    z = d.get("z", 0) if ok else 0
+    punkte = []
+    salv_weg = ok and salvager and d["salvager_anteil"] < 30
+    if ok:
+        if salv_weg:
+            punkte.append("Beim Entzaubern kam kaum Extra-Staub. War der Salvager-Buff (15 Minuten) abgelaufen "
+                          "oder stand das Lagerfeuer zu weit weg? Mit Salvager wären es etwa %s mehr gewesen."
+                          % _g(d["salvager_plus"]))
+        elif salvager and d["salvager_anteil"] < 70:
+            punkte.append("Der Salvager wirkte nur bei etwa %d %% der Items. Vermutlich ist der Buff mittendrin "
+                          "abgelaufen: Er hält 15 Minuten." % d["salvager_anteil"])
+        if z <= -1:
+            punkte.append("%s beim Entzaubern: %s weniger als im Schnitt. Das gleicht sich über mehrere Läufe aus."
+                          % ("Viel Pech" if z <= -2 else "Pech", _g(d["erwartet"] - d["ist"])))
+        elif z >= 1:
+            punkte.append("Glück beim Entzaubern: %s mehr als im Schnitt." % _g(d["ist"] - d["erwartet"]))
+        else:
+            punkte.append("Das Entzaubern lief normal: %s bekommen, im Schnitt wären es %s gewesen."
+                          % (_g(d["ist"]), _g(d["erwartet"])))
+    if knapp >= 0.5:
+        punkte.append("%d %% der Items kosteten mehr als 90 %% ihres Werts. Billige Angebote waren kaum da. "
+                      "Sicherheitsabstand größer stellen (z. B. 15 %%) oder seltener laufen, damit sich billige "
+                      "Angebote sammeln." % round(knapp * 100))
+    elif n:
+        punkte.append("%d %% der Items lagen deutlich unter ihrem Wert." % round((1 - knapp) * 100))
+    if run.get("doppelt"):
+        punkte.insert(0, "TSM zeigt mehr Käufe, als Gold da war (%s vorher). Entweder kam Gold per Post dazu, "
+                         "oder TSM hat Käufe doppelt gespeichert. Die Zahlen dieses Laufs sind unsicher."
+                      % _g(run["gold_vorher"]))
+        return dict(stufe="warn", titel="Zahlen unsicher", punkte=punkte)
+    if salv_weg:
+        titel, stufe = "Salvager-Bonus fehlte", "bad"
+    elif z <= -1:
+        titel, stufe = "Pech beim Entzaubern" + (" und knapp eingekauft" if knapp >= 0.5 else ""), "warn"
+    elif knapp >= 0.5:
+        titel, stufe = ("Kein Pech: zu nah am Limit eingekauft" if ok else "Zu nah am Limit eingekauft"), "warn"
+    elif run["gewinn"] < 0:
+        titel, stufe = "Verlust", "bad"
+    else:
+        titel, stufe = "Lauf in Ordnung", "good"
+    if run["gewinn"] < 0 and stufe != "bad":
+        stufe = "bad"
+    elif stufe == "good" and n and run["gewinn"] / n < 100:
+        stufe = "warn"
+        punkte.append("Unter 1s Gewinn pro Item: Das lohnt die Zeit kaum.")
+    return dict(stufe=stufe, titel=titel, punkte=punkte)
+
+
+def _g(c):
+    """Kupfer als Text, z. B. 3,02g oder 45s."""
+    c = round(c)
+    if abs(c) >= 10000:
+        return ("%.2fg" % (c / 10000)).replace(".", ",")
+    return "%ds" % round(c / 100)
+
+
+def run_check(cfg):
+    """Alle Sniper-Laeufe der letzten 7 Tage, aeltester zuerst: was gekauft wurde, was es wert ist
+    (zu heutigen Preisen) und fuer den letzten Lauf, was beim Entzaubern wirklich rauskam (Disenchant Tracker)."""
+    p = paths(cfg)["tsm_sv"]
+    if not os.path.exists(p):
+        raise RuntimeError("Keine TradeSkillMaster-Daten. Einmal mit dem Verzauberer einloggen und wieder ausloggen.")
+    items = item_db(cfg)
+    if not items:
+        raise RuntimeError("Polestar (ItemDB) fehlt. Ohne Itemlevel kann der Lauf-Check nicht rechnen. "
+                           "Im Tab Addons installieren.")
+    rules = load_rules(cfg)
+    prices, _ = calc_prices(cfg)
+    if not prices:
+        raise RuntimeError("Noch keine AH-Preise. Auktionshaus öffnen, ForeverForge-Scan abwarten, ausloggen.")
+    text = read(p)
+    me, since = cfg["tsm_spieler"], time.time() - RUN_DAYS * 86400
+    buys = []
+    for r in csv.DictReader(io.StringIO(_tsm_string(text, "r@%s@internalData@csvBuys" % cfg["tsm_realm"]))):
+        try:
+            iid, t, q, c = int(r["itemString"].split(":")[1]), int(r["time"]), int(r["quantity"]), int(r["price"])
+        except (KeyError, ValueError, IndexError, AttributeError):
+            continue
+        if r.get("player") == me and r.get("source") == "Auction" and t >= since and q > 0:
+            buys.append((t, iid, q, c))
+    buys.sort()
+    sales = []
+    for r in csv.DictReader(io.StringIO(_tsm_string(text, "r@%s@internalData@csvSales" % cfg["tsm_realm"]))):
+        try:
+            if r.get("player") == me and int(r["time"]) >= since:
+                sales.append((int(r["time"]), int(r["price"]) * int(r["quantity"])))
+        except (KeyError, ValueError, TypeError):
+            continue
+    gold = _gold_points(text, me)
+    groups = []
+    for b in buys:
+        if not groups or b[0] - groups[-1][-1][0] > RUN_GAP:
+            groups.append([])
+        groups[-1].append(b)
+    salv = bool(cfg.get("salvager"))
+    cache, runs = {}, []
+    for g in groups:
+        bands, x_mit, x_ohne = {}, collections.Counter(), collections.Counter()
+        n = paid = knapp = n_other = paid_other = paid_salv = 0
+        e_mit = v_mit = e_ohne = v_ohne = 0.0
+        for t, iid, q, c in g:
+            if iid in SALVAGER_IDS:
+                paid_salv += c * q
+                continue
+            if iid in MATS:
+                continue
+            info = items.get(iid)
+            st = None
+            if info and info[2] == 2 and info[3] == 4:  # gruene Ruestung
+                if info[0] not in cache:
+                    cache[info[0]] = (de_stats(rules, prices, info[0], True), de_stats(rules, prices, info[0], False))
+                st = cache[info[0]]
+            if not st or not st[0] or not st[1]:
+                n_other += q
+                paid_other += c * q
+                continue
+            mit, ohne = st
+            e = mit[1] if salv else ohne[1]
+            von = max(0, info[1] - 1) // 5 * 5 + 1
+            b = bands.setdefault(von, dict(von=von, bis=von + 4, n=0, bezahlt=0, wert=0.0, knapp=0))
+            b["n"] += q
+            b["bezahlt"] += c * q
+            b["wert"] += e * q
+            if c >= KNAPP * e:
+                b["knapp"] += q
+                knapp += q
+            n += q
+            paid += c * q
+            e_mit += mit[1] * q
+            v_mit += mit[2] * q
+            e_ohne += ohne[1] * q
+            v_ohne += ohne[2] * q
+            for m_, k in mit[0].items():
+                x_mit[m_] += k * q
+            for m_, k in ohne[0].items():
+                x_ohne[m_] += k * q
+        if not n and not n_other:
+            continue
+        wert = e_mit if salv else e_ohne
+        kosten = paid_salv or (SALVAGER_KOSTEN if salv and n else 0)
+        # TSM speichert Sniper-Kaeufe manchmal doppelt (04.12.: 139g "bezahlt" bei 62g im Beutel).
+        # Mehr ausgeben, als man vorher hatte plus was waehrenddessen verkauft wurde, geht nicht.
+        vorher, nachher = _gold_at(gold, g[0][0] - 60), _gold_at(gold, g[-1][0] + 120)
+        verkauft = sum(c for t, c in sales if g[0][0] - 60 <= t <= g[-1][0] + 120)
+        alles = paid + paid_other + paid_salv
+        doppelt = vorher is not None and alles > vorher + verkauft + 20000 + 0.05 * alles  # TSM rundet aufs Gold
+        runs.append(dict(start=g[0][0], ende=g[-1][0], n=n, bezahlt=paid, wert=round(wert),
+                         gold_vorher=vorher, gold_nachher=nachher, verkauft=verkauft, doppelt=doppelt,
+                         sd=round(math.sqrt(v_mit if salv else v_ohne)), knapp=knapp, andere=n_other,
+                         andere_bezahlt=paid_other, salvager_bezahlt=paid_salv, salvager_kosten=kosten,
+                         gewinn=round(wert - paid - kosten), det=None,
+                         baender=[dict(b, wert=round(b["wert"])) for _, b in sorted(bands.items())],
+                         _x=(e_mit, v_mit, x_mit, e_ohne, v_ohne, x_ohne)))
+    try:
+        det = detracker_session(cfg, text) if runs else None
+    except Exception:  # noqa: BLE001 - ohne Tracker geht der Lauf-Check trotzdem
+        det = None
+    if det and runs[-1]["n"]:
+        last = runs[-1]
+        # Passt die Tracker-Sitzung zu diesem Lauf? Gespeichert nach dem Lauf und etwa so viel entzaubert
+        # wie gekauft (ein paar Items koennen noch in der Tasche liegen).
+        ok = det["n"] > 0 and det["t"] >= last["ende"] and abs(det["n"] - last["n"]) <= max(3, 0.1 * last["n"])
+        info = dict(n=det["n"], gold_start=det["gold_start"], gold_ende=det["gold_ende"], passt=ok)
+        if ok:
+            f = det["n"] / last["n"]
+            e_mit, v_mit, x_mit, e_ohne, v_ohne, x_ohne = last["_x"]
+            # Hat der Salvager gewirkt? Er gibt nur Staub und Essenzen extra, und davon deutlich mehr,
+            # als Glueck oder Pech ausmachen (~+33 % gegen ~+-5 % bei 200 Items).
+            got = sum(k for m_, k in det["mats"].items() if m_ not in SHARDS)
+            w_mit = f * sum(k for m_, k in x_mit.items() if m_ not in SHARDS)
+            w_ohne = f * sum(k for m_, k in x_ohne.items() if m_ not in SHARDS)
+            a = max(0.0, min(1.0, (got - w_ohne) / (w_mit - w_ohne))) if w_mit > w_ohne else 1.0
+            erw = f * (e_ohne + a * (e_mit - e_ohne))
+            sd = math.sqrt(f * (v_ohne + a * (v_mit - v_ohne)))
+            ist = sum(k * prices[m_][0] * (1 - AH_CUT) for m_, k in det["mats"].items() if m_ in prices)
+            x = {m_: f * (x_ohne[m_] + a * (x_mit[m_] - x_ohne[m_])) for m_ in set(x_mit) | set(x_ohne)}
+            mats = []
+            for m_ in set(x) | set(det["mats"]):
+                k = det["mats"].get(m_, 0)
+                if k or x.get(m_, 0) >= 0.5:
+                    mats.append(dict(id=m_, name=MATS.get(m_, (str(m_),))[0], bekommen=k,
+                                     erwartet=round(x.get(m_, 0), 1),
+                                     wert=round(k * prices[m_][0] * (1 - AH_CUT)) if m_ in prices else None))
+            mats.sort(key=lambda r: -(r["wert"] or 0))
+            info.update(ist=round(ist), erwartet=round(erw), sd=round(sd), z=round((ist - erw) / sd, 2) if sd else 0,
+                        salvager_anteil=round(a * 100), salvager_plus=round(f * (e_mit - e_ohne)), mats=mats)
+            used = a >= 0.3
+            kosten = last["salvager_bezahlt"] or (SALVAGER_KOSTEN if used else 0)
+            last.update(salvager_kosten=kosten, gewinn=round(ist - last["bezahlt"] - kosten))
+        last["det"] = info
+    for r in runs:
+        r.pop("_x", None)
+        r["urteil"] = _urteil(r, salv)
+    return runs
 
 
 # ---------------------------------------------------------------- Addons (Infos aus der CurseForge-App)
@@ -1067,9 +1361,12 @@ ADDON_CHECK = [
     dict(name="ForeverForge Auction", ordner="ForeverForge_Auction", slug="foreverforge-auction", pflicht=True,
          text="Scannt das Auktionshaus und hat den Sniper, in den das Tool die Targets schreibt."),
     dict(name="Polestar (ItemDB)", ordner="Polestar_ItemDB", slug="polestar", pflicht=False,
-         text="Kennt das echte Itemlevel jeder grünen Rüstung. Macht die Werte genauer und findet schwache Items."),
+         text="Kennt das echte Itemlevel jeder grünen Rüstung. Macht die Werte genauer, findet schwache Items "
+              "und wird für den Tab „Läufe“ gebraucht."),
     dict(name="Disenchant Helper", ordner="DisenchantHelper", slug="disenchant-helper", pflicht=False,
          text="Entzaubert deine Taschen per Knopfdruck, Item für Item."),
+    dict(name="Disenchant Tracker", ordner="DETracker", slug="disenchant-tracker", pflicht=False,
+         text="Zählt, was beim Entzaubern rauskommt. Damit zeigt der Tab „Läufe“, ob du Pech hattest."),
 ]
 
 
@@ -1156,7 +1453,7 @@ def build_state(cfg, full=True):
     if problem:
         st["fehler_titel"], st["fehler"] = problem
         st.update(chars=characters(cfg) if cfg.get("account") else [], im_spiel={}, andere_targets=0,
-                  bilanz=[], gold_jetzt=None)
+                  bilanz=[], gold_jetzt=None, laeufe=[])
         return st
     rules, prices, realm = None, {}, ""
     try:
@@ -1190,6 +1487,10 @@ def build_state(cfg, full=True):
             st["bilanz"], st["gold_jetzt"] = load_ledger(cfg)
         except Exception as e:  # noqa: BLE001
             st["bilanz"], st["gold_jetzt"], st["bilanz_fehler"] = [], None, str(e)
+        try:
+            st["laeufe"] = run_check(cfg)
+        except Exception as e:  # noqa: BLE001 - als Hinweis im Tab Laeufe zeigen
+            st["laeufe"], st["laeufe_fehler"] = [], _err_text(e)
     return st
 
 

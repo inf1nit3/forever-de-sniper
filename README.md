@@ -1,6 +1,6 @@
 # Forever DE-Sniper
 
-Für **WoW: Forever**. Rechnet die Sniper-Targets von *ForeverForge Auction* für grüne Rüstung zum Entzaubern am Arcane Salvager aus und trägt sie ein. Dazu eine Bilanz aus deinem echten Goldstand (TradeSkillMaster).
+Für **WoW: Forever**. Rechnet die Sniper-Targets von *ForeverForge Auction* für grüne Rüstung zum Entzaubern am Arcane Salvager aus und trägt sie ein. Dazu ein Lauf-Check (was hat der letzte Lauf gebracht, Pech beim Entzaubern oder zu teuer eingekauft?) und eine Bilanz aus deinem echten Goldstand (TradeSkillMaster).
 
 ## Download
 
@@ -11,13 +11,14 @@ Für **WoW: Forever**. Rechnet die Sniper-Targets von *ForeverForge Auction* fü
 3. Im Spiel: TradeSkillMaster, ForeverForge und ForeverForge Auction. Mit dem Verzauberer das Auktionshaus öffnen, Scan abwarten, ausloggen.
 4. DE-Sniper starten. Die Einrichtung prüft Schritt für Schritt, ob alles bereit ist, danach zeigt eine Tour mit Pfeilen, was wo ist.
 5. „In ForeverForge schreiben“.
+6. Nach dem Lauf: Tab „Läufe“ zeigt, was er gebracht hat und woran es lag.
 
 Python ist dabei, installieren musst du nichts. Updates kommen danach über den Knopf oben rechts im Tool.
 Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
 
 ## Was es macht – und was nicht
 
-- Liest nur Dateien aus dem WoW-Ordner (ForeverForge-Preisbuch, TSM-Entzaubertabelle, TSM-Buchhaltung).
+- Liest nur Dateien aus dem WoW-Ordner (ForeverForge-Preisbuch, TSM-Entzaubertabelle, TSM-Buchhaltung, Polestar-Itemdaten, Disenchant Tracker).
 - Schreibt nur die Level-Bänder in den ForeverForge-Sniper (und schwache Items auf dessen Skip-Liste), mit Sicherung und Kontrolle nach dem Schreiben. Nur bei ausgeloggtem Charakter.
 - Steuert das Spiel nicht und kauft nichts. Gekauft wird weiter von dir im Spiel.
 - Keine KI, kein Konto, keine Daten nach außen. Online nur für die Update-Prüfung (GitHub) und Addon-Downloads auf Knopfdruck.

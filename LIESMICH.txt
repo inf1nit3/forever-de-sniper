@@ -40,6 +40,8 @@ JEDES MAL
 3. DE-Sniper auf dem Desktop starten (oder Start.bat).
 4. Tab "Targets": "In ForeverForge schreiben" klicken.
 5. Einloggen, Sniper-Tab kontrollieren, GO.
+6. Nach dem Lauf (gekauft, entzaubert, ausgeloggt): Tab "Läufe" zeigt,
+   was der Lauf gebracht hat und woran es lag.
 
 Fenster zu = Programm beendet (nach ca. 25 Sekunden von selbst).
 
@@ -86,6 +88,25 @@ Ordner "python" bleiben. Die alte Version liegt danach in
 "update-sicherung". Dabei geht nur die normale Anfrage an GitHub raus
 (deine IP sieht GitHub, sonst nichts). Abschalten: in einstellungen.json
 "update_pruefen": false.
+
+TAB "LÄUFE"
+Jeder Sniper-Lauf der letzten 7 Tage (Käufe mit weniger als 45 Minuten
+Abstand = ein Lauf), oben auswählbar. Pro Lauf:
+- Urteil in einem Satz, z. B. "Kein Pech: zu nah am Limit eingekauft".
+- Bezahlt, Mats-Wert, Gewinn (Salvager abgezogen) und was übrig bleibt,
+  wenn die Mats 10 % billiger weggehen.
+- Knapp am Limit: Items, die mehr als 90 % ihres Werts kosteten. Sind das
+  mehr als die Hälfte, gab es kaum billige Angebote: Sicherheitsabstand
+  größer stellen oder seltener laufen.
+- Pro Level-Band: Stück, Schnitt bezahlt, Schnitt Wert, Gewinn pro Item.
+- Glück oder Pech: Mit dem Addon Disenchant Tracker vergleicht das Tool,
+  was beim Entzaubern wirklich rauskam, mit dem Schnitt, und ob der
+  Salvager-Bonus gewirkt hat. Das geht nur für den letzten Lauf und nur,
+  wenn du in derselben Spielsitzung gekauft und entzaubert hast.
+Gerechnet wird mit den heutigen Mat-Preisen, auch für ältere Läufe.
+Braucht Polestar (ItemDB) für die Itemlevel. Zeigt TSM mehr Käufe, als
+Gold da war, steht "Zahlen unsicher" dran (TSM speichert Sniper-Käufe
+manchmal doppelt).
 
 TAB "BILANZ"
 Gold-Plus pro Tag aus deinem echten Goldstand (Gold-Log von TSM), dazu die
