@@ -167,6 +167,47 @@ table.data th:first-child,table.data td:first-child{text-align:left}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #toast.err{background:#2d1416;border-color:rgba(235,98,99,.55)}
 .foot{margin-top:22px;font-size:12px;color:var(--dim);text-align:center}
+/* Einrichtung */
+.wiz .box{width:600px;max-width:calc(100vw - 40px);max-height:calc(100vh - 50px);overflow:auto;padding:24px 28px}
+.wiz-top{display:flex;align-items:center;gap:10px;margin-bottom:16px;min-height:6px}
+.wiz-dots{display:flex;gap:6px}
+.wiz-dots i{width:26px;height:5px;border-radius:9px;background:rgba(255,255,255,.12)}
+.wiz-dots i.done{background:rgba(47,181,165,.5)} .wiz-dots i.on{background:var(--accent-hi)}
+.wiz-n{font-size:12px;color:var(--muted);margin-left:auto}
+.wiz h3{font-size:20px;margin-bottom:10px}
+.wiz .lead{color:var(--muted);font-size:14px;line-height:1.55;margin:0 0 14px}
+.wiz .lead b{color:var(--text)}
+.chk{display:flex;gap:12px;align-items:flex-start;padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--line);margin-bottom:8px}
+.chk .ic{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;margin-top:1px}
+.chk .ic.ok{background:rgba(83,197,86,.16);color:var(--good)} .chk .ic.no{background:rgba(235,98,99,.16);color:var(--bad)}
+.chk .ic.opt{background:rgba(251,179,21,.14);color:var(--warn)} .chk .ic.info{background:rgba(255,255,255,.08);color:var(--muted)}
+.chk b{display:block;font-size:14px;font-weight:600} .chk small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.45}
+.chk .act{margin-left:auto;display:flex;gap:6px;align-self:center;flex:none}
+.howto{margin:0 0 14px;padding-left:22px;font-size:13.5px;line-height:1.75}
+.howto li::marker{color:var(--accent-hi);font-weight:700}
+.wiz-foot{display:flex;align-items:center;gap:10px;margin-top:20px;flex-wrap:wrap}
+.wiz-foot .primary{margin-left:auto}
+.linkbtn{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:6px 4px}
+.linkbtn:hover{color:var(--text)}
+.wiz .select{min-width:260px}
+.wiz .swrow{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px}
+/* Tour */
+#tourBlock{position:fixed;inset:0;z-index:60;display:none}
+#tourShade{position:fixed;z-index:61;border-radius:12px;box-shadow:0 0 0 9999px rgba(3,7,15,.74);outline:2px solid var(--accent-hi);
+  outline-offset:2px;transition:left .3s,top .3s,width .3s,height .3s;pointer-events:none;display:none}
+#tourArrow{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:62;pointer-events:none;display:none;overflow:visible}
+#tourPath{stroke-dasharray:7 6;animation:tdash .8s linear infinite}
+#tourDot{animation:tpulse 1.4s ease-out infinite}
+@keyframes tdash{to{stroke-dashoffset:-13}}
+@keyframes tpulse{0%{r:4px;opacity:.95}100%{r:17px;opacity:0}}
+#tourCard{position:fixed;z-index:63;width:350px;max-width:calc(100vw - 28px);background:var(--panel2);border:1px solid rgba(63,208,190,.5);border-radius:14px;
+  padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.65);display:none;transition:left .3s,top .3s}
+#tourCard .tn{font-size:11.5px;color:var(--accent-hi);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px}
+#tourCard h4{margin:0 0 6px;font-size:16px}
+#tourCard p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55}
+#tourCard p b{color:var(--text);font-weight:600}
+#tourCard .row{display:flex;align-items:center;gap:8px;margin-top:14px}
+#tourCard .row .primary{padding:9px 18px;font-size:14px;margin-left:auto}
 /* Addons */
 .badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:99px;background:var(--warn);color:#1b1300;font-size:11px;font-weight:800}
 .addons{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -199,6 +240,7 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       <select id="char" class="select" title="Charakter"></select>
       <span class="chip" id="chipPreis"><span class="dot"></span><span>Preise …</span></span>
       <span class="chip" id="chipWow"><span class="dot"></span><span>WoW …</span></span>
+      <button class="iconbtn" id="help" title="Einrichtung und Tour" aria-label="Hilfe" style="font-weight:800;font-size:15px">?</button>
       <button class="iconbtn" id="reload" title="Neu laden" aria-label="Neu laden"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button>
     </div>
   </header>
@@ -213,14 +255,14 @@ table.data th:first-child,table.data td:first-child{text-align:left}
 
   <!-- TARGETS -->
   <section id="v-targets">
-    <div class="grid4">
+    <div class="grid4" id="kpis">
       <div class="card kpi"><div class="lab">Items pro Lauf</div><div class="val num" id="kItems">–</div><div class="hint" id="kItemsH">&nbsp;</div></div>
       <div class="card kpi"><div class="lab">Höchstens ausgeben</div><div class="val" id="kSpend">–</div><div class="hint" id="kSpendH">&nbsp;</div></div>
       <div class="card kpi accent"><div class="lab">Erwarteter Gewinn</div><div class="val up" id="kProfit">–</div><div class="hint" id="kProfitH">mindestens, wenn alles zum Max-Preis gekauft wird</div></div>
       <div class="card kpi"><div class="lab">Gold jetzt</div><div class="val" id="kGold">–</div><div class="hint" id="kGoldH">&nbsp;</div><div class="progress hidden" id="kGoalBar"><span></span></div></div>
     </div>
 
-    <div class="card" style="margin-bottom:14px">
+    <div class="card" style="margin-bottom:14px" id="ctlCard">
       <div class="controls">
         <div class="ctl">
           <div class="lab">Sicherheitsabstand<small>Max-Preis = Mats-Wert minus diesen Anteil, auf volle Silber gerundet</small></div>
@@ -243,7 +285,7 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="bandsCard">
       <h2>Level-Bänder · grüne Rüstung</h2>
       <p class="sub">Benötigtes Level wie im ForeverForge-Filter. Waffen fehlen absichtlich: die kosten im AH fast immer mehr, als ihre Mats wert sind.</p>
       <table class="bands">
@@ -252,7 +294,7 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       </table>
     </div>
 
-    <div class="card" style="margin-top:14px">
+    <div class="card" style="margin-top:14px" id="matsCard">
       <h2>Mat-Preise</h2>
       <p class="sub" id="matsSub">&nbsp;</p>
       <div class="mats" id="mats"></div>
@@ -307,6 +349,21 @@ table.data th:first-child,table.data td:first-child{text-align:left}
     <span class="muted" id="startHint" style="margin-left:10px"></span></p>
   <div class="btns"><button class="ghost" id="startNo">Stück selbst einstellen</button><button class="primary" id="startYes">Übernehmen</button></div>
 </div></div>
+<div class="modal wiz" id="wiz"><div class="box">
+  <div class="wiz-top"><div class="wiz-dots" id="wizDots"></div><span class="wiz-n" id="wizN"></span></div>
+  <div id="wizBody"></div>
+  <div class="wiz-foot" id="wizFoot"></div>
+</div></div>
+<div id="tourBlock"></div>
+<div id="tourShade"></div>
+<svg id="tourArrow" aria-hidden="true"><defs><marker id="tourHead" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+  <path d="M0,0 L10,5 L0,10 z" fill="#3fd0be"/></marker></defs>
+  <path id="tourPath" fill="none" stroke="#3fd0be" stroke-width="2.6" stroke-linecap="round" marker-end="url(#tourHead)"/>
+  <circle id="tourDot" r="5" fill="none" stroke="#3fd0be" stroke-width="2"/></svg>
+<div id="tourCard" role="dialog" aria-live="polite">
+  <div class="tn" id="tourN"></div><h4 id="tourT"></h4><p id="tourP"></p>
+  <div class="row"><button class="linkbtn" id="tourEnd">Tour beenden</button><button class="ghost small" id="tourBack">Zurück</button><button class="primary" id="tourNext">Weiter</button></div>
+</div>
 <div id="tip"></div>
 <div id="toast"></div>
 
@@ -397,7 +454,8 @@ function renderAll(){
   const mine = S.gold_jetzt && Math.floor(S.gold_jetzt[0] / 10000);
   $("budgetMine").textContent = `= mein Gold (${mine}g)`; $("budgetMine").classList.toggle("hidden", !mine);
   renderRows(); updateRows(); updateSummary(); renderMats(); renderBilanz();
-  if (S.rows && S.cfg.startgold == null) askStartgold();
+  if (!WZ.shown && !S.cfg.einfuehrung) openWizard("start");
+  else if (S.rows && S.cfg.startgold == null && !$("wiz").classList.contains("on") && !TOUR.on) askStartgold();
 }
 function askStartgold(){
   const mine = S.gold_jetzt && Math.floor(S.gold_jetzt[0] / 10000);
@@ -720,7 +778,239 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   $("actionbar").classList.toggle("hidden", t.dataset.tab !== "targets");
   if (t.dataset.tab === "addons") loadAddons();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("modal").classList.remove("on"); });
+document.addEventListener("keydown", e => {
+  if (TOUR.on) {
+    if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); tourStep(1); }
+    else if (e.key === "ArrowLeft") tourStep(-1);
+    else if (e.key === "Escape") endTour(false);
+    return;
+  }
+  if (e.key === "Escape") { $("modal").classList.remove("on"); $("wiz").classList.remove("on"); }
+});
+
+// ---------- Einrichtung beim ersten Start (jeder Schritt laesst sich ueberspringen)
+const WIZ_STEPS = ["start", "addons", "char", "preise", "salvager", "gold", "sniper", "fertig"];
+const WZ = {i: 0, c: {}, shown: false};
+const ICON = {ok: "✓", no: "!", opt: "–", info: "i"};
+function chk(state, title, text, act){
+  return `<div class="chk"><span class="ic ${state}">${ICON[state]}</span><div><b>${title}</b>${text ? `<small>${text}</small>` : ""}</div>${act ? `<div class="act">${act}</div>` : ""}</div>`;
+}
+async function wizCheck(){ try { WZ.c = await api("/api/einrichtung"); } catch(e) {} }
+async function openWizard(page){
+  WZ.shown = true; WZ.i = Math.max(0, WIZ_STEPS.indexOf(page || "start"));
+  $("startModal").classList.remove("on");
+  $("wizBody").innerHTML = `<p class="lead">Prüfe …</p>`; $("wizFoot").innerHTML = ""; $("wiz").classList.add("on");
+  await wizCheck(); wizRender();
+}
+function closeWizard(){ $("wiz").classList.remove("on"); }
+async function finishIntro(){
+  if (S && S.cfg && !S.cfg.einfuehrung) {
+    S.cfg.einfuehrung = S.version || "1";
+    try { await api("/api/einfuehrung", {einfuehrung: S.cfg.einfuehrung}); } catch(e) {}
+  }
+}
+function wizFirstRun(){ return !(S && S.cfg && S.cfg.einfuehrung); }
+function wizRender(){
+  const step = WIZ_STEPS[WZ.i], c = WZ.c || {}, mid = WZ.i > 0 && WZ.i < WIZ_STEPS.length - 1;
+  $("wizDots").innerHTML = WIZ_STEPS.slice(1, -1).map((_, k) => `<i class="${k + 1 < WZ.i ? "done" : k + 1 === WZ.i ? "on" : ""}"></i>`).join("");
+  $("wizN").textContent = mid ? `Schritt ${WZ.i} von ${WIZ_STEPS.length - 2}` : "";
+  let h = "", f = "";
+  const back = `<button class="ghost small" data-w="back">Zurück</button>`, skip = `<button class="linkbtn" data-w="next">Überspringen</button>`;
+  const again = `<button class="ghost small" data-w="check">Nochmal prüfen</button>`, next = `<button class="primary small" data-w="next">Weiter</button>`;
+  if (step === "start") {
+    h = `<h3>${wizFirstRun() ? "Willkommen beim DE-Sniper" : "Einrichtung und Tour"}</h3>
+      <p class="lead">Das Tool rechnet aus, bis zu welchem Preis sich grüne Rüstung zum Entzaubern lohnt, und trägt das in den <b>Sniper von ForeverForge Auction</b> ein. Kaufen und entzaubern machst du weiter selbst im Spiel.</p>
+      <p class="lead">Die Einrichtung prüft in <b>6 kurzen Schritten</b>, ob alles bereit ist. Was fehlt, steht mit Anleitung da. Jeden Schritt kannst du überspringen. Dauer: ca. 3 Minuten, dazu ein AH-Scan im Spiel, falls noch keiner da ist.</p>
+      <p class="lead">Danach zeigt dir eine kurze Tour mit Pfeilen, was im Fenster wo ist.</p>`;
+    f = `<button class="linkbtn" data-w="skipall">${wizFirstRun() ? "Überspringen, kenne ich schon" : "Schließen"}</button>
+      <button class="ghost small" data-w="tour">Nur die Tour</button><button class="primary small" data-w="next">Einrichtung starten</button>`;
+  } else if (step === "addons") {
+    h = `<h3>Addons im Spiel</h3><p class="lead">Diese Addons braucht das Tool. Fehlt eins: hier installieren oder über die CurseForge-App. Neue Addons wirken erst nach einem WoW-Neustart.</p>`;
+    if (!c.wow) h += chk("no", "WoW: Forever nicht gefunden", `In einstellungen.json (im Ordner des Tools) bei „wow_pfad“ den Ordner „_forever_“ deiner WoW-Installation eintragen, dann „Nochmal prüfen“.`);
+    h += (c.addons || []).map(a => chk(a.da ? "ok" : a.pflicht ? "no" : "opt", esc(a.name) + (a.pflicht ? "" : ` <span class="dim" style="font-weight:400">· empfohlen</span>`), esc(a.text),
+      a.da ? "" : a.laden ? `<button class="ghost small" data-inst="${esc(a.slug)}">Installieren</button>` : `<button class="ghost small" data-page="${esc(a.slug)}">CurseForge</button>`)).join("");
+    f = back + skip + again + next;
+  } else if (step === "char") {
+    const chars = c.chars || [], e = c.verzauberkunst;
+    h = `<h3>Dein Verzauberer</h3><p class="lead">Der Charakter, der im Auktionshaus kauft und entzaubert. Für ihn schreibt das Tool die Sniper-Targets.</p>`;
+    if (chars.length) h += `<p style="margin:0 0 14px"><select id="wizChar" class="select">${chars.map(x => `<option value="${esc(x.ordner)}" ${x.ordner === c.char ? "selected" : ""}>${esc(x.name)} · ${esc(x.realm)}${x.fraktion ? " · " + esc(x.fraktion) : ""}</option>`).join("")}</select></p>`;
+    else h += chk("no", "Noch kein Charakter mit ForeverForge Auction", "Mit dem Charakter einloggen (ForeverForge Auction in der Addon-Liste an), kurz warten, zur Charakterauswahl ausloggen. Dann „Nochmal prüfen“.");
+    if (chars.length) h += chk(c.char_ok ? "ok" : "no", c.char_ok ? "ForeverForge Auction kennt diesen Charakter" : "ForeverForge-Datei fehlt", c.char_ok ? "" : "Einmal mit ihm einloggen und wieder zur Charakterauswahl ausloggen.");
+    h += chk(e > 0 ? "ok" : e === 0 ? "no" : "info", e > 0 ? `Verzauberkunst ${e}` : e === 0 ? "Keine Verzauberkunst" : "Verzauberkunst unbekannt",
+      e > 0 ? "Auf Forever kann jeder Verzauberer jede grüne Rüstung entzaubern." : e === 0 ? "Laut TradeSkillMaster hat dieser Charakter keine Verzauberkunst. Zum Entzaubern brauchst du sie (Lehrer in jeder Hauptstadt)." : "TradeSkillMaster hat dazu noch nichts gespeichert. Einmal mit TSM einloggen und ausloggen.");
+    f = back + skip + again + next;
+  } else if (step === "preise") {
+    const age = c.preise_stand ? (Date.now()/1000 - c.preise_stand)/3600 : 999;
+    h = `<h3>AH-Preise einlesen</h3><p class="lead">Das Tool rechnet mit den Preisen aus dem Auktionshaus-Scan von ForeverForge. So kommen sie rein:</p>
+      <ol class="howto"><li>Mit dem Verzauberer einloggen.</li><li>Zum Auktionshaus gehen und den Auktionator ansprechen.</li><li>ForeverForge scannt dabei automatisch. Warten, bis der Scan fertig ist.</li><li>Zur Charakterauswahl ausloggen. Erst dabei speichert WoW die Preise.</li><li>Hier „Nochmal prüfen“ klicken.</li></ol>`;
+    h += chk(c.preise ? (age < 48 ? "ok" : "opt") : "no", c.preise ? `${c.preise} Mat-Preise, Scan ${ago(c.preise_stand)}` : "Noch keine AH-Preise",
+      c.preise && age >= 48 ? "Ziemlich alt. Vor dem ersten Schreiben neu scannen." : "");
+    h += chk(c.tsm_de ? "ok" : "no", c.tsm_de ? "Entzaubertabelle von TradeSkillMaster da" : "Entzaubertabelle fehlt", c.tsm_de ? "" : "TradeSkillMaster installieren oder aktualisieren (Schritt 1).");
+    h += chk(c.eigene_preise ? "ok" : "info", c.eigene_preise ? `Für ${c.eigene_preise} Mats kennt das Tool deine echten Verkaufspreise` : "Noch keine eigenen Mat-Verkäufe",
+      c.eigene_preise ? "Es rechnet mit dem, was du zuletzt wirklich bekommen hast, nicht mit dem Wunschpreis im AH." : "Bis dahin rechnet es vorsichtig mit Tiefstpreis minus 10 %. TSM zählt einen Verkauf, sobald du das Gold aus dem Postfach holst.");
+    f = back + skip + again + next;
+  } else if (step === "salvager") {
+    const n = c.salvager;
+    h = `<h3>Arcane Salvager</h3><p class="lead">Neben einem Lagerfeuer aufgestellt, gibt der Salvager <b>15 Minuten</b> einen Buff: Jedes Entzaubern hat dann <b>50 % Chance auf 1 Extra-Staub oder -Essenz</b>. Splitter bleiben gleich. Das macht jedes Item mehr wert, die Max-Preise steigen.</p>`;
+    h += chk(n > 0 ? "ok" : n === 0 ? "opt" : "info", n > 0 ? `${n}× Arcane Salvager dabei` : n === 0 ? "Kein Arcane Salvager gefunden" : "Salvager: TradeSkillMaster weiß es nicht",
+      n > 0 ? "Laut TradeSkillMaster in Taschen, Bank oder Post." : "Im AH kaufen (ca. 60s) oder ab Verzauberkunst 140 selbst herstellen (Rezept gibt es im AH).");
+    h += `<div class="swrow"><label class="switch"><input type="checkbox" id="wizSalv" ${c.salvager_an ? "checked" : ""}><span></span></label> Ich entzaubere am Salvager</div>`;
+    f = back + skip + again + next;
+  } else if (step === "gold") {
+    const mine = S && S.gold_jetzt ? Math.floor(S.gold_jetzt[0] / 10000) : 0;
+    const val = c.startgold != null ? (c.startgold || "") : (mine || "");
+    h = `<h3>Wie viel Gold setzt du ein?</h3><p class="lead">So viel gibt der Sniper pro Lauf höchstens aus. Das Tool verteilt es auf die Level-Bänder und lässt 1g für Salvager und Gebühren übrig. Später oben bei „Startgold“ änderbar.</p>
+      <p style="margin:0 0 10px"><span class="gold-in"><input id="wizGold" class="big" inputmode="numeric" value="${val}" placeholder="–"><i class="g" style="font-size:20px">g</i></span>
+      <span class="muted" style="margin-left:10px">${mine ? `du hast gerade ${mine}g` : ""}</span></p>
+      <p class="lead" style="font-size:12.5px">Leer = Stückzahlen selbst einstellen. Unter ca. 10g deckt der Gewinn kaum den Salvager.</p>`;
+    f = back + skip + `<button class="primary small" data-w="gold">Übernehmen</button>`;
+  } else if (step === "sniper") {
+    h = `<h3>Sniper in ForeverForge</h3><p class="lead">Dort musst du <b>nichts vorbereiten</b>. Auch wenn du den Sniper-Tab noch nie geöffnet hast: Das Tool legt die Target-Liste beim ersten Schreiben selbst an.</p>`;
+    h += chk(c.sniper ? "ok" : "info", c.sniper ? "Sniper-Liste ist schon da" : "Sniper-Liste gibt es noch nicht",
+      c.sniper ? "Das Tool ersetzt dort nur seine Level-Bänder, deine anderen Targets bleiben." : "Kein Problem, sie entsteht beim ersten Schreiben.");
+    h += `<p class="lead" style="margin:16px 0 6px"><b>So läuft danach jede Runde:</b></p>
+      <ol class="howto"><li>Im Spiel: AH öffnen, Scan abwarten, zur Charakterauswahl ausloggen.</li><li>Hier: „In ForeverForge schreiben“.</li><li>Einloggen, im Auktionshaus bei ForeverForge Auction den Tab „Sniper“ öffnen, GO.</li><li>Bei jedem Fund Mausrad drehen oder Taste drücken = kaufen.</li><li>Am Salvager entzaubern, Mats verkaufen.</li></ol>`;
+    f = back + skip + next;
+  } else {
+    const addOk = (c.addons || []).filter(a => a.pflicht).every(a => a.da);
+    const items = [[addOk, "Addons", 1], [c.char_ok, "Charakter", 2], [!!c.preise, "AH-Preise", 3], [c.tsm_de, "Entzaubertabelle", 3]];
+    const open = items.filter(x => !x[0]).length;
+    h = `<h3>${open ? `Fast fertig: ${open} ${open === 1 ? "Punkt" : "Punkte"} offen` : "Alles bereit"}</h3>
+      <p class="lead">${open ? "Du kannst trotzdem weitermachen. Was fehlt, steht oben im Fenster, und hier über „?“ prüfst du es jederzeit nochmal." : "Das Tool hat alles, was es zum Rechnen braucht."}</p>`
+      + items.map(x => chk(x[0] ? "ok" : "no", x[1], "", x[0] ? "" : `<button class="ghost small" data-go="${x[2]}">Ansehen</button>`)).join("")
+      + `<p class="lead" style="margin-top:14px">Die Tour zeigt dir mit Pfeilen, was wo ist. Dauer: ca. 1 Minute.</p>`;
+    f = back + `<button class="ghost small" data-w="done">Ohne Tour loslegen</button><button class="primary small" data-w="tour">Tour starten</button>`;
+  }
+  $("wizBody").innerHTML = h; $("wizFoot").innerHTML = f;
+  if ($("wizGold")) setTimeout(() => $("wizGold").select(), 30);
+}
+$("wiz").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const w = b.dataset.w;
+  if (w === "next") { WZ.i = Math.min(WIZ_STEPS.length - 1, WZ.i + 1); wizRender(); }
+  else if (w === "back") { WZ.i = Math.max(0, WZ.i - 1); wizRender(); }
+  else if (w === "check") { b.disabled = true; b.textContent = "Prüfe …"; await load(); await wizCheck(); wizRender(); }
+  else if (w === "gold") { const v = parseInt(($("wizGold").value || "").replace(/\D/g, "")) || 0; await setStartgold(v); WZ.c.startgold = v; WZ.i++; wizRender(); }
+  else if (w === "skipall" || w === "done") { closeWizard(); await finishIntro(); if (S.rows && S.cfg.startgold == null) askStartgold(); }
+  else if (w === "tour") { closeWizard(); await finishIntro(); startTour(); }
+  else if (b.dataset.inst) {
+    b.disabled = true; b.textContent = "Lädt …";
+    const r = await api("/api/addon/install", {slug: b.dataset.inst}).catch(() => ({fehler: "Programm antwortet nicht."}));
+    if (r.fehler) toast("Nicht installiert: " + esc(r.fehler), true);
+    else toast(`<b>${esc(r.installiert.name)} installiert.</b>&nbsp;Wirkt nach einem WoW-Neustart.`);
+    await wizCheck(); wizRender(); loadAddons();
+  }
+  else if (b.dataset.page) api("/api/addon/seite", {slug: b.dataset.page});
+  else if (b.dataset.go) { WZ.i = +b.dataset.go; wizRender(); }
+});
+$("wiz").addEventListener("change", async e => {
+  if (e.target.id === "wizChar") {
+    const st = await api("/api/char", {ordner: e.target.value});
+    if (st.cfg) { S = st; renderAll(); }
+    await wizCheck(); wizRender();
+  } else if (e.target.id === "wizSalv") {
+    const on = e.target.checked;
+    await api("/api/salvager", {salvager: on}); S.cfg.salvager = on; $("salv").checked = on; WZ.c.salvager_an = on; recompute();
+  }
+});
+$("wiz").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "wizGold") $("wizFoot").querySelector('[data-w="gold"]').click(); });
+$("help").onclick = () => openWizard("start");
+
+// ---------- Tour: Pfeile auf die Bedienelemente
+const TOUR = {on: false, i: 0, list: []};
+const TOUR_STEPS = [
+  {el: () => $("char"), t: "Charakter", p: "Für diesen Charakter schreibt das Tool die Sniper-Targets. Hast du mehrere mit ForeverForge, wechselst du hier."},
+  {el: () => $("chipPreis"), t: "Alter der AH-Preise", p: "Wann ForeverForge zuletzt gescannt hat. <b>Grün</b> = jünger als 6 Std, <b>gelb</b> = älter, <b>rot</b> = über 2 Tage. Vor dem Schreiben am besten neu scannen."},
+  {el: () => $("chipWow"), t: "Läuft WoW?", p: "Schreiben nur, wenn du zur <b>Charakterauswahl ausgeloggt</b> bist. Im Spiel würde WoW die Änderung beim Ausloggen wieder überschreiben. Läuft WoW, fragt das Tool vorher nach."},
+  {el: () => $("upd"), t: "Update", p: "Es gibt eine neue Version. Ein Klick zeigt, was neu ist, und installiert sie. Deine Einstellungen bleiben."},
+  {el: () => $("help"), t: "Hilfe", p: "Einrichtung und diese Tour startest du hier jederzeit wieder."},
+  {el: () => $("reload"), t: "Neu laden", p: "Nach einem neuen Scan oder neuen Verkäufen hier klicken. Dann rechnet das Tool mit den frischen Daten."},
+  {el: () => $("kpis"), t: "Überblick", p: "<b>Items pro Lauf</b>: so viele kauft der Sniper höchstens. <b>Höchstens ausgeben</b>: wenn alles zum Max-Preis gekauft wird. <b>Erwarteter Gewinn</b>: mindestens, meist kauft der Sniper billiger. <b>Gold jetzt</b>: laut TradeSkillMaster."},
+  {el: () => $("marge").closest(".ctl"), t: "Sicherheitsabstand", p: "Max-Preis = Mats-Wert minus dieser Abstand. <b>Kleiner</b> = mehr Käufe, aber weniger Gewinn pro Item. <b>Größer</b> = sicherer, aber weniger Käufe. 8 % hat im Rückblick am meisten gebracht."},
+  {el: () => $("budget").closest(".ctl"), t: "Startgold", p: "So viel setzt du pro Lauf ein. Das Tool verteilt es auf die Bänder. „= mein Gold“ übernimmt dein aktuelles Gold. Leer = Stückzahlen selbst einstellen."},
+  {el: () => $("salv").closest(".ctl"), t: "Arcane Salvager", p: "An, wenn du am Salvager entzauberst: 50 % Chance auf Extra-Staub oder -Essenz. Dann sind die Items mehr wert und die Max-Preise höher."},
+  {el: () => $("skipCtl"), t: "Schwache Items", p: "Manche grüne Rüstung hat ein zu niedriges Itemlevel für ihr Band und bringt weniger, als der Max-Preis kostet. Die setzt das Tool auf die <b>Skip-Liste</b> des Snipers."},
+  {el: () => $("bandsCard"), t: "Level-Bänder", p: "Eine Zeile pro Bereich (benötigtes Level). <b>An</b>: Band kaufen ja/nein. <b>Mats-Wert</b>: was ein Item im Schnitt bringt (Maus drauf = Details). <b>Max-Preis</b>: so viel zahlt der Sniper höchstens. <b>Stück</b>: wie viele pro Lauf. <b>bis zu</b>: was gerade im Spiel steht."},
+  {el: () => $("matsCard"), t: "Mat-Preise", p: "Mit diesen Preisen rechnet das Tool: dein Verkaufsschnitt der letzten 7 Tage, höchstens der AH-Tiefstpreis. Durchgestrichen = Tiefstpreis im AH."},
+  {el: () => $("write"), t: "In ForeverForge schreiben", p: "Trägt die Bänder in den Sniper ein, mit Sicherung und Kontrolle. Danach: einloggen, ForeverForge Auction → Tab „Sniper“ → GO."},
+  {el: () => document.querySelector('.tab[data-tab="bilanz"]'), t: "Bilanz", p: "Dein echtes Gold-Plus pro Tag, verkaufte Mats und dein Sparziel, z. B. fürs Mount."},
+  {el: () => document.querySelector('.tab[data-tab="addons"]'), t: "Addons", p: "Zeigt, ob die nötigen Addons da und aktuell sind, und installiert sie mit einem Klick."},
+];
+const TOUR_PARTS = ["tourBlock", "tourShade", "tourArrow", "tourCard"];
+function startTour(){
+  document.querySelector('.tab[data-tab="targets"]').click();
+  TOUR.list = TOUR_STEPS.filter(s => { const el = s.el(); return el && el.getClientRects().length && !el.closest(".hidden"); });
+  if (!TOUR.list.length) return;
+  TOUR.on = true; TOUR.i = 0; hideTip();
+  TOUR_PARTS.forEach(id => $(id).style.display = "block");
+  tourShow();
+}
+function endTour(done){
+  TOUR.on = false;
+  TOUR_PARTS.forEach(id => $(id).style.display = "none");
+  finishIntro();
+  if (done) toast("<b>Tour fertig.</b>&nbsp;Passt alles? Dann „In ForeverForge schreiben“.");
+  if (S && S.rows && S.cfg.startgold == null) askStartgold();
+}
+function tourStep(d){
+  const n = TOUR.i + d;
+  if (n < 0) return;
+  if (n >= TOUR.list.length) return endTour(true);
+  TOUR.i = n; tourShow();
+}
+function tourShow(){
+  const s = TOUR.list[TOUR.i], el = s.el();
+  if (!el.closest(".actionbar") && !el.closest("header")) el.scrollIntoView({block: "center", behavior: "instant"});
+  else if (el.closest("header")) window.scrollTo({top: 0, behavior: "instant"});
+  $("tourN").textContent = `Schritt ${TOUR.i + 1} von ${TOUR.list.length}`;
+  $("tourT").textContent = s.t; $("tourP").innerHTML = s.p;
+  $("tourBack").disabled = TOUR.i === 0;
+  $("tourNext").textContent = TOUR.i === TOUR.list.length - 1 ? "Fertig" : "Weiter";
+  TOUR.moved = false;
+  requestAnimationFrame(tourPlace);
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function tourPlace(){
+  if (!TOUR.on) return;
+  const el = TOUR.list[TOUR.i].el(), r = el.getBoundingClientRect(), pad = 6;
+  const bar = $("actionbar"), low = el.closest(".actionbar") || bar.classList.contains("hidden") ? innerHeight : bar.getBoundingClientRect().top - 4;
+  const st = Math.max(r.top - pad, 4), sb = Math.min(r.bottom + pad, low);  // Rahmen nur im sichtbaren Bereich
+  Object.assign($("tourShade").style, {left: r.left - pad + "px", top: st + "px", width: r.width + 2*pad + "px", height: Math.max(0, sb - st) + "px"});
+  const card = $("tourCard"), cw = card.offsetWidth, ch = card.offsetHeight, vw = innerWidth, vh = innerHeight, gap = 70, m = 14;
+  const need = ch + gap + 2 * m;
+  if (!TOUR.moved && !el.closest(".actionbar") && !el.closest("header") && r.height + need > vh - 40 && Math.abs(r.top - need) > 4) {
+    TOUR.moved = true; scrollBy({top: r.top - need, behavior: "instant"});  // hohe Elemente: Platz fuer die Karte darueber schaffen
+    return requestAnimationFrame(tourPlace);
+  }
+  const room = {below: vh - r.bottom - pad, above: r.top - pad, right: vw - r.right - pad, left: r.left - pad};
+  const side = room.below >= ch + gap + m ? "below" : room.above >= ch + gap + m ? "above"
+    : room.right >= cw + gap + m ? "right" : room.left >= cw + gap + m ? "left" : room.below >= room.above ? "below" : "above";
+  const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+  let x, y;
+  if (side === "below" || side === "above") {
+    const shift = r.width < cw ? (tx > vw / 2 ? -110 : 110) : 0;  // Karte etwas versetzt, damit der Pfeil schraeg zeigt
+    x = clamp(tx - cw / 2 + shift, m, vw - cw - m);
+    y = clamp(side === "below" ? r.bottom + pad + gap : r.top - pad - gap - ch, m, vh - ch - m);
+  } else {
+    y = clamp(ty - ch / 2 + 40, m, vh - ch - m);
+    x = side === "right" ? r.right + pad + gap : r.left - pad - gap - cw;
+  }
+  card.style.left = x + "px"; card.style.top = y + "px";
+  let sx, sy, ex, ey;
+  if (side === "below") { sx = clamp(tx, x + 30, x + cw - 30); sy = y - 2; ex = clamp(tx, r.left + 8, r.right - 8); ey = r.bottom + pad + 5; }
+  else if (side === "above") { sx = clamp(tx, x + 30, x + cw - 30); sy = y + ch + 2; ex = clamp(tx, r.left + 8, r.right - 8); ey = r.top - pad - 5; }
+  else if (side === "right") { sx = x - 2; sy = clamp(ty, y + 30, y + ch - 30); ex = r.right + pad + 5; ey = ty; }
+  else { sx = x + cw + 2; sy = clamp(ty, y + 30, y + ch - 30); ex = r.left - pad - 5; ey = ty; }
+  const dx = ex - sx, dy = ey - sy, len = Math.hypot(dx, dy) || 1, bend = Math.min(45, len * .3);
+  const cx = (sx + ex) / 2 - dy / len * bend, cy = (sy + ey) / 2 + dx / len * bend;
+  $("tourPath").setAttribute("d", `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`);
+  $("tourDot").setAttribute("cx", ex); $("tourDot").setAttribute("cy", ey);
+}
+$("tourNext").onclick = () => tourStep(1);
+$("tourBack").onclick = () => tourStep(-1);
+$("tourEnd").onclick = () => endTour(false);
+addEventListener("resize", () => TOUR.on && tourPlace());
+addEventListener("scroll", () => TOUR.on && tourPlace(), {passive: true});
 setInterval(() => api("/api/ping").catch(() => {}), 5000);
 load(); loadAddons(); checkUpdate();
 </script>

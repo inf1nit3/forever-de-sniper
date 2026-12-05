@@ -36,7 +36,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.0.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.0.0
+VERSION = "1.1.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.1.0
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -55,6 +55,7 @@ DEFAULT_CFG = {             # leere Felder sucht das Tool beim Start selbst (sie
     "salvager": True,
     "sparziel_gold": 0,
     "startgold": None,         # Gold pro Lauf; None = noch nicht gefragt, 0 = Stueckzahlen von Hand
+    "einfuehrung": None,       # None = Einrichtung/Tour beim Start zeigen, sonst Version, bei der sie fertig war
     "skip_schwache": True,     # Items, die schon zum Max-Preis Verlust machen, auf die Skip-Liste von ForeverForge
     "update_pruefen": True,    # beim Start bei GitHub nach einer neuen Version fragen
     "skip_vom_tool": [],       # die hat das Tool eingetragen (nur die nimmt es auch wieder raus)
@@ -87,6 +88,8 @@ MATS = {
 }
 SHARDS = {i for i, (_, kind) in MATS.items() if kind == "splitter"}
 SALVAGER_IDS = {279985, 273103}
+SALVAGER_ITEM = 279985  # Arcane Salvager (das Item selbst, 273103 ist das Rezept)
+ENCHANTING_SKILL = 333  # Skill-ID Verzauberkunst (sprachunabhaengig)
 AH_CUT = 0.05
 SALVAGER_CHANCE = 0.5
 RESERVE_SALV = 10000        # vom Startgold bleibt 1g fuer Salvager (~70s) und Einstellgebuehren
@@ -1054,6 +1057,95 @@ def install_addon(cfg, slug):
     return dict(name=a["name"], datei=f["name"], ordner=tops)
 
 
+# ---------------------------------------------------------------- Einrichtung (erster Start)
+
+ADDON_CHECK = [
+    dict(name="TradeSkillMaster", ordner="TradeSkillMaster", slug="tradeskill-master", pflicht=True,
+         text="Liefert die Entzaubertabelle und merkt sich deine Verkäufe. Ohne TSM kann das Tool nicht rechnen."),
+    dict(name="ForeverForge", ordner="ForeverForge", slug="foreverforge", pflicht=True,
+         text="Grundpaket. ForeverForge Auction läuft nur damit."),
+    dict(name="ForeverForge Auction", ordner="ForeverForge_Auction", slug="foreverforge-auction", pflicht=True,
+         text="Scannt das Auktionshaus und hat den Sniper, in den das Tool die Targets schreibt."),
+    dict(name="Polestar (ItemDB)", ordner="Polestar_ItemDB", slug="polestar", pflicht=False,
+         text="Kennt das echte Itemlevel jeder grünen Rüstung. Macht die Werte genauer und findet schwache Items."),
+    dict(name="Disenchant Helper", ordner="DisenchantHelper", slug="disenchant-helper", pflicht=False,
+         text="Entzaubert deine Taschen per Knopfdruck, Item für Item."),
+]
+
+
+def tsm_char_info(cfg):
+    """Aus TSM: (Verzauberkunst-Stufe, Arcane Salvager in Taschen/Bank/Post).
+    None = TSM weiss es nicht, Stufe 0 = Verzauberkunst nicht gelernt."""
+    p = paths(cfg)["tsm_sv"] if cfg.get("account") else ""
+    if not p or not os.path.exists(p) or not cfg.get("tsm_spieler"):
+        return None, None
+    text = read(p)
+    pre = r'\["s@%s - [^"@]*@internalData@' % re.escape(cfg["tsm_spieler"])
+    ench = None
+    m = re.search(pre + r'playerProfessions"\] = \{', text)
+    if m:
+        c = _close(text, m.end() - 1)
+        ench = 0
+        for e in _entries(text[m.end():c] if c else ""):
+            if re.search(r'\["skillId"\] = %d\b' % ENCHANTING_SKILL, e):
+                lv = re.search(r'\["level"\] = (\d+)', e)
+                ench = int(lv.group(1)) if lv else 1
+    salv = None
+    for kind in ("bagQuantity", "bankQuantity", "mailQuantity"):
+        m = re.search(pre + kind + r'"\] = \{', text)
+        if m:
+            c = _close(text, m.end() - 1) or m.end()
+            salv = (salv or 0) + sum(int(n) for i, n in re.findall(r'\["i:(\d+)"\] = (\d+)', text[m.end():c])
+                                     if int(i) == SALVAGER_ITEM)
+    return ench, salv
+
+
+def setup_checks(cfg):
+    """Alles, was die Einrichtung beim ersten Start pruefen kann. Wirft nie - was fehlt, steht als False/None drin."""
+    wow_ok = os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "WTF", "Account"))
+    try:
+        status = {a["ordner"]: a for a in addon_status(cfg)["addons"]} if wow_ok else {}
+    except Exception:  # noqa: BLE001
+        status = {}
+    addons = []
+    for a in ADDON_CHECK:
+        st = status.get(a["ordner"]) or {}
+        addons.append(dict(a, da=bool(wow_ok and toc_version(cfg, a["ordner"])),
+                           laden=bool(st.get("neueste") and st["neueste"].get("url") and st.get("status") == "fehlt")))
+    char_file = paths(cfg)["ff_char"] if cfg.get("account") and cfg.get("charakter_ordner") else ""
+    char_ok = bool(char_file and os.path.exists(char_file))
+    sniper = None
+    if char_ok:
+        try:
+            sniper = _targets_span(read(char_file)) is not None
+        except Exception:  # noqa: BLE001
+            sniper = None
+    try:
+        ench, salv = tsm_char_info(cfg)
+    except Exception:  # noqa: BLE001
+        ench, salv = None, None
+    try:
+        tsm_de = bool(load_rules(cfg))
+    except Exception:  # noqa: BLE001
+        tsm_de = False
+    n_preise = n_eigen = stand = 0
+    try:
+        prices, _ = calc_prices(cfg)
+        n_preise, n_eigen = len(prices), sum(1 for v in prices.values() if v[2] in ("verkauft", "tief"))
+        stand = max((v[1] for v in prices.values()), default=0)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        chars = characters(cfg) if cfg.get("account") else []
+    except Exception:  # noqa: BLE001
+        chars = []
+    return dict(wow=wow_ok, wow_pfad=cfg.get("wow_pfad") or "", addons=addons, chars=chars,
+                char=cfg.get("charakter_ordner") or "", char_ok=char_ok, sniper=sniper,
+                verzauberkunst=ench, salvager=salv, salvager_an=bool(cfg.get("salvager")),
+                tsm_de=tsm_de, preise=n_preise, eigene_preise=n_eigen, preise_stand=stand,
+                startgold=cfg.get("startgold"), wow_laeuft=wow_running())
+
+
 # ---------------------------------------------------------------- Zustand fuer die Oberflaeche
 
 def build_state(cfg, full=True):
@@ -1113,6 +1205,8 @@ def apply_ui(cfg, data):
         cfg["skip_schwache"] = bool(data["skip_schwache"])
     if "startgold" in data:
         cfg["startgold"] = max(0, min(100000, int(data["startgold"] or 0)))
+    if "einfuehrung" in data:
+        cfg["einfuehrung"] = str(data["einfuehrung"])[:20] if data["einfuehrung"] else None
     if isinstance(data.get("baender"), list):
         for b, u in zip(cfg["baender"], data["baender"]):
             b["aktiv"] = bool(u.get("aktiv"))
@@ -1282,7 +1376,9 @@ def make_handler(app):
                                                tsm_realm=c["tsm_realm"] or app.cfg["tsm_realm"])
                                 save_cfg(app.cfg)
                         return self._send(200, build_state(app.cfg))
-                    if route in ("/api/sparziel", "/api/startgold"):
+                    if route == "/api/einrichtung":
+                        return self._send(200, setup_checks(app.cfg))
+                    if route in ("/api/sparziel", "/api/startgold", "/api/einfuehrung", "/api/salvager"):
                         apply_ui(app.cfg, data)
                         save_cfg(app.cfg)
                         return self._send(200, {"ok": True})
@@ -1313,7 +1409,7 @@ def make_handler(app):
                         return self._send(200, dict(addon_status(app.cfg), installiert=res))
                     if route == "/api/addon/seite":
                         slug = str(data.get("slug"))
-                        if any(a["slug"] == slug for a in ADDONS):
+                        if any(a["slug"] == slug for a in ADDONS + ADDON_CHECK):
                             webbrowser.open("https://www.curseforge.com/wow/addons/" + slug)
                         return self._send(200, {"ok": True})
                     if route == "/api/quit":

@@ -9,7 +9,8 @@ Für **WoW: Forever**. Rechnet die Sniper-Targets von *ForeverForge Auction* fü
 1. ZIP komplett entpacken, z. B. nach `Dokumente\DE-Sniper`.
 2. `Verknuepfung-anlegen.bat` doppelklicken → „DE-Sniper“ liegt auf dem Desktop.
 3. Im Spiel: TradeSkillMaster, ForeverForge und ForeverForge Auction. Mit dem Verzauberer das Auktionshaus öffnen, Scan abwarten, ausloggen.
-4. DE-Sniper starten, Startgold eingeben, „In ForeverForge schreiben“.
+4. DE-Sniper starten. Die Einrichtung prüft Schritt für Schritt, ob alles bereit ist, danach zeigt eine Tour mit Pfeilen, was wo ist.
+5. „In ForeverForge schreiben“.
 
 Python ist dabei, installieren musst du nichts. Updates kommen danach über den Knopf oben rechts im Tool.
 Alles Weitere: [LIESMICH.txt](LIESMICH.txt).

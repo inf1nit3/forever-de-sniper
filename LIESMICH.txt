@@ -16,8 +16,14 @@ BEIM ERSTEN MAL
 4. Mit deinem Verzauberer einloggen, Auktionator öffnen, Scan abwarten,
    ausloggen. Ohne diesen Scan kann das Tool nichts rechnen und sagt dir
    das oben im Fenster.
-5. DE-Sniper starten. Beim ersten Mal fragt es, mit wie viel Gold du
-   startest, und verteilt das auf die Level-Bänder.
+5. DE-Sniper starten. Die Einrichtung führt dich Schritt für Schritt durch
+   alles: Addons, Charakter, AH-Scan, Arcane Salvager, Startgold, Sniper.
+   Sie prüft jeden Punkt selbst und sagt, was fehlt. Danach zeigt eine
+   kurze Tour mit Pfeilen, was im Fenster wo ist. Jeden Schritt kannst du
+   überspringen. Später jederzeit wieder über "?" oben rechts.
+
+Im Sniper-Tab von ForeverForge musst du vorher nichts einrichten. Das Tool
+legt die Target-Liste selbst an.
 
 Das Tool findet WoW, Account und Charakter beim Start selbst. Mehrere
 Charaktere: oben rechts auswählen. Findet es WoW nicht, steht oben ein
