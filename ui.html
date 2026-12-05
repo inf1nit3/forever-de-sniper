@@ -63,6 +63,8 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
 .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
 .card h2{margin:0 0 4px;font-size:15px;font-weight:650}
 .card .sub{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
+.tips{margin:0;padding-left:22px;display:grid;gap:10px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.tips b{color:var(--text)}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
 .kpi{padding:16px 18px}
 .kpi .lab{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:600}
@@ -323,6 +325,19 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       <p class="sub" id="matsSub">&nbsp;</p>
       <div class="mats" id="mats"></div>
     </div>
+
+    <div class="card" style="margin-top:14px" id="tipsCard">
+      <h2>Tipps aus echten Läufen</h2>
+      <p class="sub">Gelernt aus den ersten Läufen mit über 1.500 gekauften und entzauberten grünen Rüstungen.</p>
+      <ol class="tips">
+        <li><b>Ein Salvager schafft ~220–240 Items.</b> Der Buff hält 15 Minuten, entzaubert werden etwa 15 Items pro Minute. Stell Startgold und Stückzahlen so ein, dass ein Lauf rund 220 Items hat. Ein zweiter Salvager kostet nur ~0,4s pro Item.</li>
+        <li><b>Billige Bänder bringen am meisten pro Gold.</b> Level 21–30 brachten 17–22 % aufs eingesetzte Gold, Level 36–50 nur 7–11 %. Reicht das Startgold nicht, kürzt das Tool deshalb zuerst die teuren Bänder.</li>
+        <li><b>Nicht zu oft laufen.</b> Billige Angebote müssen sich erst wieder sammeln. Zeigt der Tab „Läufe“ bei „Ø unter Wert“ weniger als 10 %, warte länger bis zum nächsten Lauf oder stell den Mindestgewinn höher.</li>
+        <li><b>Nach dem Entzaubern: /reload, dann „Neu laden“.</b> Der Disenchant Tracker merkt sich nur die letzte Spielsitzung. Loggst du vorher neu ein, ist die Auswertung „Glück oder Pech“ für diesen Lauf weg.</li>
+        <li><b>Erst die Post abholen.</b> Das Gold aus Verkäufen liegt im Briefkasten. TradeSkillMaster bucht Verkäufe erst, wenn du die Post öffnest. Vorher fehlen sie in „Bilanz“ und in den Mat-Preisen.</li>
+        <li><b>Die Rechnung ist eher vorsichtig.</b> Das Tool nimmt deinen Verkaufsschnitt der letzten 7 Tage. Steigt ein Preis (z. B. Gr. Astralessenz von 15s auf 19,5s), bringen die Mats mehr als angezeigt. Fällt er, zeigt das der Tab „Läufe“.</li>
+      </ol>
+    </div>
   </section>
 
   <!-- LAEUFE -->
@@ -570,7 +585,7 @@ function updateRows(){
     const row = $("row"+i); if (!row) return;
     const active = $("on"+i).checked && r.max, n = r.stueck;
     row.classList.toggle("off", !active || n === 0);
-    $("cut"+i).textContent = active && S.budget && n < r.hoechst ? (n ? `Gold reicht für ${n}` : "Gold reicht nicht") : "";
+    $("cut"+i).textContent = active && S.budget && n < r.hoechst ? (n ? `Gold reicht für ${n}` : "Gold geht an billigere Bänder") : "";
     $("w"+i).innerHTML = coins(r.wert);
     $("m"+i).innerHTML = coins(r.max);
     $("g"+i).innerHTML = r.gewinn != null ? "+" + coins(r.gewinn) : "";
@@ -587,7 +602,8 @@ function updateRows(){
 function updateSummary(){
   const s = S.summe || {items:0, einsatz:0, gewinn:0, baender:0};
   $("kItems").textContent = s.items;
-  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff schafft ~220–240`;
+  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff schafft ~220–240`
+    + (S.budget && S.cfg.salvager && s.items < 200 ? " · mehr Startgold nutzt ihn besser" : "");
   $("kSpend").innerHTML = coins(s.einsatz);
   const gold = S.gold_jetzt && S.gold_jetzt[0];
   const B = S.budget;
@@ -1073,11 +1089,12 @@ const TOUR_STEPS = [
   {el: () => $("kpis"), t: "Überblick", p: "<b>Items pro Lauf</b>: so viele kauft der Sniper höchstens. <b>Höchstens ausgeben</b>: wenn alles zum Max-Preis gekauft wird. <b>Erwarteter Gewinn</b>: mindestens, meist kauft der Sniper billiger. <b>Gold jetzt</b>: laut TradeSkillMaster."},
   {el: () => $("marge").closest(".ctl"), t: "Sicherheitsabstand", p: "Max-Preis = Mats-Wert minus dieser Abstand. <b>Kleiner</b> = mehr Käufe, aber weniger Gewinn pro Item. <b>Größer</b> = sicherer, aber weniger Käufe. Bei billigen Items greift meist der <b>Mindestgewinn</b> daneben."},
   {el: () => $("mindCtl"), t: "Mindestgewinn", p: "So viel soll jedes Item mindestens bringen. Bei billigen Items sind 8 % kaum etwas (Level 21–25: Wert ~14s, 8 % = 1s). Mit <b>2s</b> zahlt der Sniper dort höchstens 12s. Bei teuren Items greift der Prozent-Abstand. Zeigt der Tab <b>Läufe</b> „zu nah am Wert eingekauft“, stell ihn höher. Leer = aus."},
-  {el: () => $("budget").closest(".ctl"), t: "Startgold", p: "So viel setzt du pro Lauf ein. Das Tool verteilt es auf die Bänder. „= mein Gold“ übernimmt dein aktuelles Gold. Leer = Stückzahlen selbst einstellen."},
+  {el: () => $("budget").closest(".ctl"), t: "Startgold", p: "So viel setzt du pro Lauf ein. Das Tool verteilt es auf die Bänder. Reicht es nicht für alle, kürzt es zuerst die teuren Bänder: Die billigen bringen mehr pro Gold. „= mein Gold“ übernimmt dein aktuelles Gold. Leer = Stückzahlen selbst einstellen."},
   {el: () => $("salv").closest(".ctl"), t: "Arcane Salvager", p: "An, wenn du am Salvager entzauberst: 50 % Chance auf Extra-Staub oder -Essenz. Dann sind die Items mehr wert und die Max-Preise höher."},
   {el: () => $("skipCtl"), t: "Schwache Items", p: "Manche grüne Rüstung hat ein zu niedriges Itemlevel für ihr Band und bringt weniger, als der Max-Preis kostet. Die setzt das Tool auf die <b>Skip-Liste</b> des Snipers."},
   {el: () => $("bandsCard"), t: "Level-Bänder", p: "Eine Zeile pro Bereich (benötigtes Level). <b>An</b>: Band kaufen ja/nein. <b>Mats-Wert</b>: was ein Item im Schnitt bringt (Maus drauf = Details). <b>Max-Preis</b>: so viel zahlt der Sniper höchstens. <b>Stück</b>: wie viele pro Lauf. <b>bis zu</b>: was gerade im Spiel steht."},
   {el: () => $("matsCard"), t: "Mat-Preise", p: "Mit diesen Preisen rechnet das Tool: dein Verkaufsschnitt der letzten 7 Tage, höchstens der AH-Tiefstpreis. Durchgestrichen = Tiefstpreis im AH."},
+  {el: () => $("tipsCard"), t: "Tipps", p: "Was sich in echten Läufen bewährt hat: wie viele Items ein Salvager schafft, welche Bänder am meisten pro Gold bringen und wann du laufen solltest."},
   {el: () => $("write"), t: "In ForeverForge schreiben", p: "Trägt die Bänder in den Sniper ein, mit Sicherung und Kontrolle. Danach: einloggen, ForeverForge Auction → Tab „Sniper“ → GO."},
   {el: () => document.querySelector('.tab[data-tab="laeufe"]'), t: "Läufe", p: "Prüft jeden Sniper-Lauf: was du bezahlt hast, was die Mats wert sind und ob du <b>Pech beim Entzaubern</b> hattest oder <b>zu teuer eingekauft</b> hast."},
   {el: () => document.querySelector('.tab[data-tab="bilanz"]'), t: "Bilanz", p: "Dein echtes Gold-Plus pro Tag, verkaufte Mats und dein Sparziel, z. B. fürs Mount."},

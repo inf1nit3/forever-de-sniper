@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.3.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.3.0
+VERSION = "1.4.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.4.0
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -64,7 +64,7 @@ DEFAULT_CFG = {             # leere Felder sucht das Tool beim Start selbst (sie
     "skip_abgelehnt": [],      # im Spiel wieder von der Skip-Liste genommen -> nicht erneut eintragen
     "baender": [
         {"von": 16, "bis": 20, "stueck": 0, "aktiv": False},
-        {"von": 21, "bis": 25, "stueck": 120, "aktiv": True},
+        {"von": 21, "bis": 25, "stueck": 150, "aktiv": True},   # zusammen 223 = ein Salvager-Buff (gemessen ~220-240)
         {"von": 26, "bis": 30, "stueck": 30, "aktiv": True},
         {"von": 31, "bis": 35, "stueck": 25, "aktiv": True},
         {"von": 36, "bis": 40, "stueck": 10, "aktiv": True},
@@ -575,8 +575,11 @@ def compute(cfg, rules, prices):
 
 def fit_budget(rows, cfg):
     """Stueckzahlen ans Startgold anpassen. Die eingestellten Stueckzahlen sind die Hoechstmengen (ein
-    Salvager-Lauf); reicht das Gold nicht, bekommt jedes Band anteilig weniger, der Rest geht an die
-    guenstigsten Baender. Gibt None (von Hand) oder Infos fuer die Oberflaeche zurueck."""
+    Salvager-Lauf). Reicht das Gold nicht, bekommen die Baender mit dem meisten Gewinn pro eingesetztem Gold
+    zuerst ihre volle Menge, dann die naechsten; was uebrig bleibt, fuellt billigere Baender auf.
+    Gelernt am 06.12.: Level 21-30 brachten echte 17-22 % aufs Gold, Level 36-50 nur 7-11 %. Frueher wurde jedes
+    Band anteilig gekuerzt: mit 25g gab das 140 Items statt der ~220, die ein Salvager schafft.
+    Gibt None (von Hand) oder Infos fuer die Oberflaeche zurueck."""
     for r in rows:
         r["hoechst"] = r["stueck"]
     gold = cfg.get("startgold") or 0
@@ -589,18 +592,12 @@ def fit_budget(rows, cfg):
     info = dict(gold=gold, reserve=reserve, voll=full, anteil=100)
     if full <= avail:
         return info
-    f = max(0, avail) / full
-    for r in act:
-        r["stueck"] = int(r["hoechst"] * f)
-    left = avail - sum(r["max"] * r["stueck"] for r in act)
-    more = True
-    while more:
-        more = False
-        for r in sorted(act, key=lambda r: r["max"]):
-            if r["stueck"] < r["hoechst"] and r["max"] <= left:
-                r["stueck"] += 1
-                left -= r["max"]
-                more = True
+    left = max(0, avail)
+    # Gewinn pro Gold in 2-%-Stufen; bei Gleichstand das billigere Band zuerst (dort kommen die Items im Schnitt
+    # weiter unter dem Max-Preis weg: 31-35 brachte echte 15 %, laut Max-Preis nur 9 %).
+    for r in sorted(act, key=lambda r: (-round((r["gewinn"] or 0) / r["max"] * 50), r["max"])):
+        r["stueck"] = min(r["hoechst"], left // r["max"])
+        left -= r["stueck"] * r["max"]
     info["anteil"] = round(100 * sum(r["stueck"] for r in act) / max(1, sum(r["hoechst"] for r in act)))
     return info
 

@@ -29,6 +29,15 @@ Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
 - Wert pro Band = Durchschnitt aller grünen Rüstungen im Band (Entzaubertabelle von TSM, +50 % Extra-Staub/Essenz am Salvager, −5 % AH-Gebühr).
 - Max-Preis = Wert − 8 % (Sicherheitsabstand), aber mindestens Wert − 2s (Mindestgewinn pro Item). Was mehr abzieht, gilt: Billige Bänder brauchen den festen Mindestgewinn, teure den Prozent-Abstand.
 - Ab 5s auf volle Silber gerundet (Verkäufer stellen oft genau 11s oder 10.99s ein).
+- Startgold reicht nicht für alle Bänder? Dann bekommen zuerst die Bänder ihre volle Menge, die am meisten pro Gold bringen (meist die billigen).
+
+## Tipps aus echten Läufen
+
+- Ein Salvager-Buff (15 Minuten) schafft ~220–240 Items. Plane einen Lauf mit rund 220 Items.
+- Level 21–30 brachten 17–22 % aufs eingesetzte Gold, Level 36–50 nur 7–11 %.
+- Nicht zu oft laufen: Billige Angebote müssen sich erst sammeln (Tab „Läufe“, „Ø unter Wert“ unter 10 % = zu oft).
+- Nach dem Entzaubern `/reload` und im Tool „Neu laden“: Der Disenchant Tracker merkt sich nur die letzte Sitzung.
+- Erst die Post abholen: TradeSkillMaster bucht Verkäufe erst danach.
 
 ## Release bauen (für Entwickler)
 
