@@ -587,7 +587,7 @@ function updateRows(){
 function updateSummary(){
   const s = S.summe || {items:0, einsatz:0, gewinn:0, baender:0};
   $("kItems").textContent = s.items;
-  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff schafft ~180–190`;
+  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff schafft ~220–240`;
   $("kSpend").innerHTML = coins(s.einsatz);
   const gold = S.gold_jetzt && S.gold_jetzt[0];
   const B = S.budget;

@@ -971,7 +971,7 @@ KNAPP = 0.10             # im Schnitt weniger als 10 % unter dem Wert gekauft: z
 # (Frueher: Anteil der Items ueber 90 % des Werts. Bei 15 % Sicherheitsabstand stand da immer 0 bzw. 100 %,
 # weil der Max-Preis selbst schon 14 % unter dem Wert liegt. Der Schnitt sagt mehr.)
 SALVAGER_KOSTEN = 7000   # ~70s pro Salvager, wenn im Lauf selbst keiner gekauft wurde
-ITEMS_PRO_SALVAGER = 240  # Schaetzung: Buff haelt 15 Minuten, Entzaubern dauert gut 3,5 s pro Item
+ITEMS_PRO_SALVAGER = 240  # gemessen 04./05.12.: ~200 Items in 12-14 Minuten entzaubert, Buff haelt 15 Minuten
 
 
 def de_stats(rules, prices, ilvl, salvager):
