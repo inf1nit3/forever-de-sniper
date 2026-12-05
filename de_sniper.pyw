@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.2.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.2.0
+VERSION = "1.3.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.3.0
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -53,6 +53,7 @@ DEFAULT_CFG = {             # leere Felder sucht das Tool beim Start selbst (sie
     "tsm_realm": "",
     "ff_realm": "",            # leer = passend zur Fraktion, sonst der Realm mit den meisten Preisen
     "marge_prozent": 8,
+    "mindestgewinn": 200,      # Kupfer: so viel soll jedes Item mindestens bringen (2s), gilt, wenn das mehr als der Abstand ist
     "salvager": True,
     "sparziel_gold": 0,
     "startgold": None,         # Gold pro Lauf; None = noch nicht gefragt, 0 = Stueckzahlen von Hand
@@ -510,7 +511,7 @@ def armor_value(rules, prices, ilvl, salvager):
     return total * (1 - AH_CUT)
 
 
-def band_value(rules, prices, b, salvager, by_req, m=0.08, skip=False):
+def band_value(rules, prices, b, salvager, by_req, m=0.08, skip=False, mindest=0):
     """Mat-Wert eines Level-Bands: Schnitt ueber alle gruenen Ruestungen darin (wenn bekannt),
     sonst Itemlevel = benoetigtes Level + 5. Gibt (Wert, Anteil schwacher Items, IDs der schwachen) zurueck.
     Schwach = bringt weniger als der Max-Preis des Bands (zu niedriges Itemlevel, z. B. 8159 in 36-40).
@@ -523,7 +524,7 @@ def band_value(rules, prices, b, salvager, by_req, m=0.08, skip=False):
         return typical, 0, []
     keep = vals
     for _ in range(5):
-        cap = max_price(sum(v for _, v in keep) / len(keep), m)
+        cap = cap_for(sum(v for _, v in keep) / len(keep), m, mindest)
         nk = [x for x in vals if x[1] >= cap]
         if not nk or len(nk) == len(keep):
             break
@@ -542,15 +543,25 @@ def max_price(ev, m):
     return min(int(raw / 100 + 0.5) * 100, int(ev * (1 - m / 2) / 10) * 10)
 
 
+def cap_for(ev, m, mindest=0):
+    """Max-Preis: Wert minus Sicherheitsabstand, aber so, dass jedes Item etwa `mindest` Kupfer bringt
+    (auf volle Silber gerundet wie in max_price).
+    Gelernt am 05.12.: Ein fester Prozentsatz passt nicht zu allen Baendern. 8 % von 14s sind nur 1,1s
+    (Lvl 21-25 kaufte dann fast alles bei 12,50-13s), 15 % von 84s sind 12,6s (Lvl 41-45 kaufte dann nichts
+    mehr). Ueber alle Laeufe brachte 21-25 bei ~11,5s je +2,5s, 41-45 bei 77s je +7s."""
+    return max_price(ev, max(m, mindest / ev if ev else m))
+
+
 def compute(cfg, rules, prices):
     m = cfg["marge_prozent"] / 100
+    mindest = int(cfg.get("mindestgewinn") or 0)
     by_req = band_ilvls(cfg)
     skip = bool(cfg.get("skip_schwache")) and skip_ids(cfg) is not None
     rows = []
     for b in cfg["baender"]:
         ilvl = b["von"] + 5  # typisches Itemlevel
-        ev, weak, weak_ids = band_value(rules, prices, b, cfg["salvager"], by_req, m, skip)
-        mx = max_price(ev, m) if ev else None
+        ev, weak, weak_ids = band_value(rules, prices, b, cfg["salvager"], by_req, m, skip, mindest)
+        mx = cap_for(ev, m, mindest) if ev else None
         mats = [dict(name=MATS.get(r["mat"], (str(r["mat"]), ""))[0], chance=round(r["rate"] * 100),
                      menge="%d-%d" % (r["mn"], r["mx"]) if r["mn"] != r["mx"] else str(r["mn"]))
                 for r in composition(rules, ilvl)]
@@ -956,8 +967,11 @@ def load_ledger(cfg, days=14):
 
 RUN_GAP = 45 * 60        # Kaeufe mit mehr Abstand gehoeren zu verschiedenen Laeufen
 RUN_DAYS = 7
-KNAPP = 0.90             # bezahlt >= 90 % des Mat-Werts: knapp am Limit (weniger als 10 % Abstand)
-SALVAGER_KOSTEN = 7000   # ~70s pro Lauf, wenn im Lauf selbst kein Salvager gekauft wurde
+KNAPP = 0.10             # im Schnitt weniger als 10 % unter dem Wert gekauft: zu nah am Wert
+# (Frueher: Anteil der Items ueber 90 % des Werts. Bei 15 % Sicherheitsabstand stand da immer 0 bzw. 100 %,
+# weil der Max-Preis selbst schon 14 % unter dem Wert liegt. Der Schnitt sagt mehr.)
+SALVAGER_KOSTEN = 7000   # ~70s pro Salvager, wenn im Lauf selbst keiner gekauft wurde
+ITEMS_PRO_SALVAGER = 240  # Schaetzung: Buff haelt 15 Minuten, Entzaubern dauert gut 3,5 s pro Item
 
 
 def de_stats(rules, prices, ilvl, salvager):
@@ -1016,7 +1030,8 @@ def detracker_session(cfg, tsm_text):
 def _urteil(run, salvager):
     """Kurzes Urteil fuer die Oberflaeche: dict(stufe=good|warn|bad, titel, punkte=[saetze])."""
     n = run["n"]
-    knapp = run["knapp"] / n if n else 0
+    rabatt = run["rabatt"]
+    knapp = n and rabatt < KNAPP
     d = run.get("det") or {}
     ok = bool(d.get("passt"))
     z = d.get("z", 0) if ok else 0
@@ -1038,12 +1053,13 @@ def _urteil(run, salvager):
         else:
             punkte.append("Das Entzaubern lief normal: %s bekommen, im Schnitt wären es %s gewesen."
                           % (_g(d["ist"]), _g(d["erwartet"])))
-    if knapp >= 0.5:
-        punkte.append("%d %% der Items kosteten mehr als 90 %% ihres Werts. Billige Angebote waren kaum da. "
-                      "Sicherheitsabstand größer stellen (z. B. 15 %%) oder seltener laufen, damit sich billige "
-                      "Angebote sammeln." % round(knapp * 100))
+    if knapp:
+        punkte.append("Im Schnitt nur %d %% unter dem Wert gekauft. Billige Angebote waren kaum da. "
+                      "Mindestgewinn oder Sicherheitsabstand größer stellen, oder seltener laufen, damit sich "
+                      "billige Angebote sammeln." % round(rabatt * 100))
     elif n:
-        punkte.append("%d %% der Items lagen deutlich unter ihrem Wert." % round((1 - knapp) * 100))
+        punkte.append("Im Schnitt %d %% unter dem Wert gekauft, %s Gewinn pro Item."
+                      % (round(rabatt * 100), _g((run["wert"] - run["bezahlt"]) / n)))
     if run.get("doppelt"):
         punkte.insert(0, "TSM zeigt mehr Käufe, als Gold da war (%s vorher). Entweder kam Gold per Post dazu, "
                          "oder TSM hat Käufe doppelt gespeichert. Die Zahlen dieses Laufs sind unsicher."
@@ -1052,9 +1068,9 @@ def _urteil(run, salvager):
     if salv_weg:
         titel, stufe = "Salvager-Bonus fehlte", "bad"
     elif z <= -1:
-        titel, stufe = "Pech beim Entzaubern" + (" und knapp eingekauft" if knapp >= 0.5 else ""), "warn"
-    elif knapp >= 0.5:
-        titel, stufe = ("Kein Pech: zu nah am Limit eingekauft" if ok else "Zu nah am Limit eingekauft"), "warn"
+        titel, stufe = "Pech beim Entzaubern" + (" und zu teuer eingekauft" if knapp else ""), "warn"
+    elif knapp:
+        titel, stufe = ("Kein Pech: zu nah am Wert eingekauft" if ok else "Zu nah am Wert eingekauft"), "warn"
     elif run["gewinn"] < 0:
         titel, stufe = "Verlust", "bad"
     else:
@@ -1117,11 +1133,12 @@ def run_check(cfg):
     cache, runs = {}, []
     for g in groups:
         bands, x_mit, x_ohne = {}, collections.Counter(), collections.Counter()
-        n = paid = knapp = n_other = paid_other = paid_salv = 0
+        n = paid = n_other = paid_other = paid_salv = q_salv = 0
         e_mit = v_mit = e_ohne = v_ohne = 0.0
         for t, iid, q, c in g:
             if iid in SALVAGER_IDS:
                 paid_salv += c * q
+                q_salv += q if iid == SALVAGER_ITEM else 0
                 continue
             if iid in MATS:
                 continue
@@ -1138,13 +1155,11 @@ def run_check(cfg):
             mit, ohne = st
             e = mit[1] if salv else ohne[1]
             von = max(0, info[1] - 1) // 5 * 5 + 1
-            b = bands.setdefault(von, dict(von=von, bis=von + 4, n=0, bezahlt=0, wert=0.0, knapp=0))
+            b = bands.setdefault(von, dict(von=von, bis=von + 4, n=0, bezahlt=0, wert=0.0, preise=collections.Counter()))
             b["n"] += q
             b["bezahlt"] += c * q
             b["wert"] += e * q
-            if c >= KNAPP * e:
-                b["knapp"] += q
-                knapp += q
+            b["preise"][c] += q
             n += q
             paid += c * q
             e_mit += mit[1] * q
@@ -1155,10 +1170,13 @@ def run_check(cfg):
                 x_mit[m_] += k * q
             for m_, k in ohne[0].items():
                 x_ohne[m_] += k * q
-        if not n and not n_other:
+        if not n:  # nur andere Sachen gekauft (z. B. Handwerkszeug): kein Entzauber-Lauf
             continue
         wert = e_mit if salv else e_ohne
-        kosten = paid_salv or (SALVAGER_KOSTEN if salv and n else 0)
+        # So viele Salvager braucht der Lauf (15 Minuten Buff je Salvager), zum Preis, der in dem Lauf bezahlt
+        # wurde. Mehr gekauft = liegt auf Vorrat; nichts gekauft = einer vom Vorrat.
+        einer = paid_salv // q_salv if q_salv else (paid_salv or SALVAGER_KOSTEN)
+        kosten = einer * max(1, round(n / ITEMS_PRO_SALVAGER)) if salv else 0
         # TSM speichert Sniper-Kaeufe manchmal doppelt (04.12.: 139g "bezahlt" bei 62g im Beutel).
         # Mehr ausgeben, als man vorher hatte plus was waehrenddessen verkauft wurde, geht nicht.
         vorher, nachher = _gold_at(gold, g[0][0] - 60), _gold_at(gold, g[-1][0] + 120)
@@ -1167,10 +1185,12 @@ def run_check(cfg):
         doppelt = vorher is not None and alles > vorher + verkauft + 20000 + 0.05 * alles  # TSM rundet aufs Gold
         runs.append(dict(start=g[0][0], ende=g[-1][0], n=n, bezahlt=paid, wert=round(wert),
                          gold_vorher=vorher, gold_nachher=nachher, verkauft=verkauft, doppelt=doppelt,
-                         sd=round(math.sqrt(v_mit if salv else v_ohne)), knapp=knapp, andere=n_other,
+                         sd=round(math.sqrt(v_mit if salv else v_ohne)), rabatt=round(1 - paid / wert, 4) if wert else 0,
+                         andere=n_other,
                          andere_bezahlt=paid_other, salvager_bezahlt=paid_salv, salvager_kosten=kosten,
                          gewinn=round(wert - paid - kosten), det=None,
-                         baender=[dict(b, wert=round(b["wert"])) for _, b in sorted(bands.items())],
+                         baender=[dict(b, wert=round(b["wert"]), preise=b["preise"].most_common(3))
+                                  for _, b in sorted(bands.items())],
                          _x=(e_mit, v_mit, x_mit, e_ohne, v_ohne, x_ohne)))
     try:
         det = detracker_session(cfg, text) if runs else None
@@ -1206,7 +1226,7 @@ def run_check(cfg):
             info.update(ist=round(ist), erwartet=round(erw), sd=round(sd), z=round((ist - erw) / sd, 2) if sd else 0,
                         salvager_anteil=round(a * 100), salvager_plus=round(f * (e_mit - e_ohne)), mats=mats)
             used = a >= 0.3
-            kosten = last["salvager_bezahlt"] or (SALVAGER_KOSTEN if used else 0)
+            kosten = (last["salvager_kosten"] or SALVAGER_KOSTEN) if used else 0
             last.update(salvager_kosten=kosten, gewinn=round(ist - last["bezahlt"] - kosten))
         last["det"] = info
     for r in runs:
@@ -1498,6 +1518,8 @@ def apply_ui(cfg, data):
     """Werte aus der Oberflaeche uebernehmen (nur bekannte Felder, mit Grenzen)."""
     if "marge_prozent" in data:
         cfg["marge_prozent"] = max(1, min(60, int(data["marge_prozent"])))
+    if "mindestgewinn" in data:
+        cfg["mindestgewinn"] = max(0, min(5000, int(data["mindestgewinn"] or 0)))
     if "salvager" in data:
         cfg["salvager"] = bool(data["salvager"])
     if "sparziel_gold" in data:

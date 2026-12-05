@@ -27,7 +27,8 @@ Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
 
 - Mat-Preis = Schnitt deiner eigenen Verkäufe der letzten 7 Tage (neuere zählen mehr), höchstens der Tiefstpreis im AH. Ohne eigene Verkäufe: Tiefstpreis − 10 %.
 - Wert pro Band = Durchschnitt aller grünen Rüstungen im Band (Entzaubertabelle von TSM, +50 % Extra-Staub/Essenz am Salvager, −5 % AH-Gebühr).
-- Max-Preis = Wert − 8 %, ab 5s auf volle Silber gerundet (Verkäufer stellen oft genau 11s oder 10.99s ein).
+- Max-Preis = Wert − 8 % (Sicherheitsabstand), aber mindestens Wert − 2s (Mindestgewinn pro Item). Was mehr abzieht, gilt: Billige Bänder brauchen den festen Mindestgewinn, teure den Prozent-Abstand.
+- Ab 5s auf volle Silber gerundet (Verkäufer stellen oft genau 11s oder 10.99s ein).
 
 ## Release bauen (für Entwickler)
 

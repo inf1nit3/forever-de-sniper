@@ -289,6 +289,10 @@ table.data th:first-child,table.data td:first-child{text-align:left}
           <input type="range" id="marge" min="5" max="40" step="1">
           <span class="pill num" id="margeV">8 %</span>
         </div>
+        <div class="ctl" id="mindCtl">
+          <div class="lab">Mindestgewinn<small>pro Item · gilt, wenn der Abstand weniger bringt · leer = aus</small></div>
+          <span class="gold-in"><input id="mindest" inputmode="decimal" placeholder="–" aria-label="Mindestgewinn pro Item in Silber"><i class="s">s</i></span>
+        </div>
         <div class="ctl">
           <div class="lab">Startgold<small>So viel setzt du pro Lauf ein · leer = Stück von Hand</small></div>
           <span class="gold-in"><input id="budget" inputmode="numeric" placeholder="–"><i class="g">g</i></span>
@@ -334,11 +338,11 @@ table.data th:first-child,table.data td:first-child{text-align:left}
         <div class="card kpi"><div class="lab">Bezahlt</div><div class="val" id="rPaid">–</div><div class="hint" id="rPaidH">&nbsp;</div></div>
         <div class="card kpi"><div class="lab">Mats-Wert</div><div class="val" id="rVal">–</div><div class="hint" id="rValH">&nbsp;</div></div>
         <div class="card kpi accent"><div class="lab">Gewinn</div><div class="val" id="rProfit">–</div><div class="hint" id="rProfitH">&nbsp;</div></div>
-        <div class="card kpi"><div class="lab">Knapp am Limit</div><div class="val" id="rTight">–</div><div class="hint">Items, die mehr als 90 % ihres Werts kosteten</div></div>
+        <div class="card kpi"><div class="lab">Ø unter Wert</div><div class="val" id="rTight">–</div><div class="hint">so viel billiger als ihr Wert hast du im Schnitt gekauft · unter 10 % ist zu knapp</div></div>
       </div>
       <div class="card" id="runBandsCard"><h2>Pro Level-Band</h2>
-        <p class="sub">Wert = was ein Item beim Entzaubern im Schnitt bringt, zu deinen heutigen Mat-Preisen und nach 5 % AH-Gebühr. Knapp am Limit = weniger als 10 % unter dem Wert gekauft.</p>
-        <div class="tablewrap"><table class="data"><thead><tr><th>Band</th><th>Items</th><th>Ø bezahlt</th><th>Ø Wert</th><th>Gewinn pro Item</th><th>Knapp am Limit</th></tr></thead><tbody id="runBands"></tbody></table></div>
+        <p class="sub">Wert = was ein Item beim Entzaubern im Schnitt bringt, zu deinen heutigen Mat-Preisen und nach 5 % AH-Gebühr. Häufigste Preise: so viel haben die meisten Items gekostet. Liegen sie genau auf deinem Max-Preis, gab es kaum billigere Angebote.</p>
+        <div class="tablewrap"><table class="data"><thead><tr><th>Band</th><th>Items</th><th>Ø bezahlt</th><th>Ø Wert</th><th>Gewinn pro Item</th><th>Ø unter Wert</th><th>Häufigste Preise</th></tr></thead><tbody id="runBands"></tbody></table></div>
       </div>
       <div class="card" style="margin-top:14px" id="runLuckCard"><h2>Glück oder Pech beim Entzaubern?</h2>
         <p class="sub" id="runLuckSub">&nbsp;</p><div id="runLuck"></div></div>
@@ -472,6 +476,7 @@ async function load(){
 function uiPayload(){
   return {
     marge_prozent: +$("marge").value, salvager: $("salv").checked,
+    mindestgewinn: Math.round((parseFloat($("mindest").value.replace(",", ".")) || 0) * 100),
     startgold: parseInt($("budget").value.replace(/\D/g, "")) || 0, skip_schwache: $("skip").checked,
     baender: S.cfg.baender.map((b, i) => ({aktiv: $("on"+i).checked, stueck: +($("q"+i).value || 0)}))
   };
@@ -490,6 +495,7 @@ function recompute(){
 function renderAll(){
   renderHeader(); renderBanner();
   $("marge").value = S.cfg.marge_prozent; setMargeLabel();
+  $("mindest").value = S.cfg.mindestgewinn ? String(S.cfg.mindestgewinn / 100).replace(".", ",") : "";
   $("salv").checked = !!S.cfg.salvager;
   $("budget").value = S.cfg.startgold || "";
   $("skip").checked = !!S.cfg.skip_schwache; $("skip").disabled = S.skip_liste == null;
@@ -631,7 +637,7 @@ function renderRuns(){
   $("runSel").classList.toggle("hidden", !has);
   if (!has) {
     $("runEmptyT").innerHTML = S.laeufe_fehler ? esc(S.laeufe_fehler)
-      : "Noch keine Sniper-Käufe in den letzten 7 Tagen.<br>Nach dem nächsten Lauf: ausloggen, dann hier oben auf „Neu laden“.";
+      : "Noch keine Sniper-Käufe in den letzten 7 Tagen.<br>Nach dem nächsten Lauf: im Spiel /reload eingeben oder ausloggen, dann hier oben auf „Neu laden“.";
     $("runSub").textContent = ""; return;
   }
   let i = RUN.start == null ? L.length - 1 : L.findIndex(r => r.start === RUN.start);
@@ -656,14 +662,14 @@ function renderRun(r, last){
   $("rProfit").innerHTML = r.doppelt ? `<span class="dim">${signC(r.gewinn)}?</span>` : `<span class="${r.gewinn >= 0 ? "up" : "down"}">${signC(r.gewinn)}</span>`;
   $("rProfitH").innerHTML = (r.n ? signC(r.gewinn / r.n) + " pro Item" : "") + (r.salvager_kosten ? ` · Salvager (${coins(r.salvager_kosten)}) abgezogen` : "")
     + (r.doppelt ? `<br><span class="warnc">unsicher: TSM hat wohl Käufe doppelt gespeichert</span>` : `<br>wenn die Mats 10 % billiger weggehen: ${signC(r.gewinn - wert * 0.1)}`);
-  const kq = r.n ? Math.round(r.knapp / r.n * 100) : 0;
-  $("rTight").innerHTML = `<span class="${kq >= 50 ? "warnc" : ""}">${kq} %</span>`;
+  const pct = x => `<span class="num ${x < 0.10 ? "warnc" : ""}">${Math.round(x * 100)} %</span>`;
+  $("rTight").innerHTML = r.n ? pct(r.rabatt) : "–";
   $("runBands").innerHTML = r.baender.map(b => {
-    const k = b.knapp / b.n * 100, g = (b.wert - b.bezahlt) / b.n;
+    const g = (b.wert - b.bezahlt) / b.n;
     return `<tr><td><b>${b.von}–${b.bis}</b></td><td>${b.n}</td><td>${coins(b.bezahlt / b.n)}</td><td>${coins(b.wert / b.n)}</td>
-      <td class="${g >= 0 ? "up" : "down"}">${signC(g)}</td>
-      <td><span class="bar" style="justify-content:flex-end"><span class="track"><span style="width:${k}%;background:${k >= 50 ? "var(--warn)" : "var(--pos)"}"></span></span><span class="num" style="min-width:40px">${Math.round(k)} %</span></span></td></tr>`;
-  }).join("") || `<tr><td colspan="6"><div class="empty">Keine grüne Rüstung in diesem Lauf</div></td></tr>`;
+      <td class="${g >= 0 ? "up" : "down"}">${signC(g)}</td><td>${b.wert ? pct(1 - b.bezahlt / b.wert) : "–"}</td>
+      <td class="dim">${(b.preise || []).map(([p, q]) => `${coins(p)} ×${q}`).join(" · ")}</td></tr>`;
+  }).join("") || `<tr><td colspan="7"><div class="empty">Keine grüne Rüstung in diesem Lauf</div></td></tr>`;
   renderLuck(r, last);
 }
 function renderLuck(r, last){
@@ -676,7 +682,7 @@ function renderLuck(r, last){
   }
   if (!D.passt) {
     sub.textContent = D.n ? `Passt nicht zu diesem Lauf: In deiner letzten Spielsitzung hast du ${D.n} Items entzaubert, gekauft wurden ${r.n}. Kaufen und entzaubern in derselben Sitzung, dann klappt der Vergleich.`
-      : "In deiner letzten Spielsitzung hast du noch nichts entzaubert. Erst entzaubern, dann ausloggen und hier neu laden.";
+      : "In deiner letzten Spielsitzung hast du noch nichts entzaubert. Erst entzaubern, dann im Spiel /reload eingeben (oder ausloggen) und hier neu laden.";
     return;
   }
   sub.textContent = "Was beim Entzaubern rauskam, verglichen mit dem Schnitt. Etwas drüber oder drunter ist normal.";
@@ -896,6 +902,7 @@ function renderAddons(){
 
 // ---------- Bedienung
 $("marge").oninput = () => { setMargeLabel(); recompute(); };
+$("mindest").oninput = () => { $("mindest").value = $("mindest").value.replace(/[^\d,.]/g, "").slice(0, 4); recompute(); };
 $("salv").onchange = recompute;
 $("skip").onchange = recompute;
 $("budget").oninput = () => { $("budget").value = $("budget").value.replace(/\D/g, "").slice(0, 5); recompute(); };
@@ -1064,7 +1071,8 @@ const TOUR_STEPS = [
   {el: () => $("help"), t: "Hilfe", p: "Einrichtung und diese Tour startest du hier jederzeit wieder."},
   {el: () => $("reload"), t: "Neu laden", p: "Nach einem neuen Scan oder neuen Verkäufen hier klicken. Dann rechnet das Tool mit den frischen Daten."},
   {el: () => $("kpis"), t: "Überblick", p: "<b>Items pro Lauf</b>: so viele kauft der Sniper höchstens. <b>Höchstens ausgeben</b>: wenn alles zum Max-Preis gekauft wird. <b>Erwarteter Gewinn</b>: mindestens, meist kauft der Sniper billiger. <b>Gold jetzt</b>: laut TradeSkillMaster."},
-  {el: () => $("marge").closest(".ctl"), t: "Sicherheitsabstand", p: "Max-Preis = Mats-Wert minus dieser Abstand. <b>Kleiner</b> = mehr Käufe, aber weniger Gewinn pro Item. <b>Größer</b> = sicherer, aber weniger Käufe. 8 % hat bis zum 04.12. am meisten gebracht. Zeigt der Tab <b>Läufe</b> viele Käufe knapp am Limit, stell ihn größer."},
+  {el: () => $("marge").closest(".ctl"), t: "Sicherheitsabstand", p: "Max-Preis = Mats-Wert minus dieser Abstand. <b>Kleiner</b> = mehr Käufe, aber weniger Gewinn pro Item. <b>Größer</b> = sicherer, aber weniger Käufe. Bei billigen Items greift meist der <b>Mindestgewinn</b> daneben."},
+  {el: () => $("mindCtl"), t: "Mindestgewinn", p: "So viel soll jedes Item mindestens bringen. Bei billigen Items sind 8 % kaum etwas (Level 21–25: Wert ~14s, 8 % = 1s). Mit <b>2s</b> zahlt der Sniper dort höchstens 12s. Bei teuren Items greift der Prozent-Abstand. Zeigt der Tab <b>Läufe</b> „zu nah am Wert eingekauft“, stell ihn höher. Leer = aus."},
   {el: () => $("budget").closest(".ctl"), t: "Startgold", p: "So viel setzt du pro Lauf ein. Das Tool verteilt es auf die Bänder. „= mein Gold“ übernimmt dein aktuelles Gold. Leer = Stückzahlen selbst einstellen."},
   {el: () => $("salv").closest(".ctl"), t: "Arcane Salvager", p: "An, wenn du am Salvager entzauberst: 50 % Chance auf Extra-Staub oder -Essenz. Dann sind die Items mehr wert und die Max-Preise höher."},
   {el: () => $("skipCtl"), t: "Schwache Items", p: "Manche grüne Rüstung hat ein zu niedriges Itemlevel für ihr Band und bringt weniger, als der Max-Preis kostet. Die setzt das Tool auf die <b>Skip-Liste</b> des Snipers."},

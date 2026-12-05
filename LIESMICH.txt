@@ -62,8 +62,12 @@ TAB "TARGETS"
   das Tool es nicht erneut ein. Schalter aus = das Tool nimmt seine
   Einträge wieder raus.
 - Max-Preis = dieser Wert minus Sicherheitsabstand (Regler, Standard 8 %),
-  ab 5s auf volle Silber gerundet: Viele stellen genau 11s oder 10.99s ein.
-  Ein Max von 10.90s würde die alle verpassen.
+  aber mindestens minus Mindestgewinn (Feld, Standard 2s). Was mehr
+  abzieht, gilt. Billige Bänder: 8 % von 14s wären nur 1s Gewinn, also
+  greift der Mindestgewinn (Max 12s). Teure Bänder: 8 % von 84s sind 7s,
+  also greift der Abstand (Max 77s). Ab 5s auf volle Silber gerundet:
+  Viele stellen genau 11s oder 10.99s ein. Ein Max von 10.90s würde die
+  alle verpassen.
 - Startgold: so viel setzt du pro Lauf ein. Die Stückzahlen sind dann
   Höchstmengen. Reicht das Gold nicht, kauft jedes Band anteilig weniger
   ("Gold reicht für 69"). 1g bleibt für Salvager und Gebühren. Feld leer =
@@ -92,17 +96,23 @@ Ordner "python" bleiben. Die alte Version liegt danach in
 TAB "LÄUFE"
 Jeder Sniper-Lauf der letzten 7 Tage (Käufe mit weniger als 45 Minuten
 Abstand = ein Lauf), oben auswählbar. Pro Lauf:
-- Urteil in einem Satz, z. B. "Kein Pech: zu nah am Limit eingekauft".
-- Bezahlt, Mats-Wert, Gewinn (Salvager abgezogen) und was übrig bleibt,
-  wenn die Mats 10 % billiger weggehen.
-- Knapp am Limit: Items, die mehr als 90 % ihres Werts kosteten. Sind das
-  mehr als die Hälfte, gab es kaum billige Angebote: Sicherheitsabstand
-  größer stellen oder seltener laufen.
-- Pro Level-Band: Stück, Schnitt bezahlt, Schnitt Wert, Gewinn pro Item.
+- Urteil in einem Satz, z. B. "Kein Pech: zu nah am Wert eingekauft".
+- Bezahlt, Mats-Wert, Gewinn und was übrig bleibt, wenn die Mats 10 %
+  billiger weggehen. Abgezogen wird ein Salvager pro ca. 240 Items (so
+  viele schafft ein 15-Minuten-Buff), zum Preis, den du im Lauf bezahlt
+  hast. Mehr gekaufte Salvager zählen als Vorrat.
+- Ø unter Wert: so viel billiger als ihr Wert hast du im Schnitt gekauft.
+  Unter 10 % gab es kaum billige Angebote: Mindestgewinn oder
+  Sicherheitsabstand größer stellen oder seltener laufen.
+- Pro Level-Band: Stück, Schnitt bezahlt, Schnitt Wert, Gewinn pro Item,
+  Ø unter Wert und die häufigsten Preise. Liegen die genau auf deinem
+  Max-Preis, gab es kaum billigere Angebote.
 - Glück oder Pech: Mit dem Addon Disenchant Tracker vergleicht das Tool,
   was beim Entzaubern wirklich rauskam, mit dem Schnitt, und ob der
-  Salvager-Bonus gewirkt hat. Das geht nur für den letzten Lauf und nur,
-  wenn du in derselben Spielsitzung gekauft und entzaubert hast.
+  Salvager-Bonus gewirkt hat. Das geht nur für den letzten Lauf. Der
+  Tracker merkt sich nur deine letzte Spielsitzung: nach dem Entzaubern
+  ausloggen (oder /reload) und im Tool "Neu laden", bevor du dich das
+  nächste Mal ausloggst.
 Gerechnet wird mit den heutigen Mat-Preisen, auch für ältere Läufe.
 Braucht Polestar (ItemDB) für die Itemlevel. Zeigt TSM mehr Käufe, als
 Gold da war, steht "Zahlen unsicher" dran (TSM speichert Sniper-Käufe
