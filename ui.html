@@ -330,7 +330,7 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       <h2>Tipps aus echten Läufen</h2>
       <p class="sub">Gelernt aus den ersten Läufen mit über 1.500 gekauften und entzauberten grünen Rüstungen.</p>
       <ol class="tips">
-        <li><b>Ein Salvager reicht für ~200 Items.</b> Der Buff hält 15 Minuten. Was danach entzaubert wird, bringt ~3s weniger pro Item, mehr als der ganze Gewinn. Plane rund 200 Items pro Lauf, oder setz für den Rest einen zweiten Salvager.</li>
+        <li><b>Ein Salvager reicht für 230 Items und mehr.</b> Getestet: 230 Items in einem 15-Minuten-Buff, und er lief noch. Was ohne Buff entzaubert wird, bringt ~3s weniger pro Item, mehr als der ganze Gewinn. Also zügig entzaubern und bei deutlich mehr Items einen zweiten Salvager setzen.</li>
         <li><b>Billige Bänder bringen am meisten pro Gold.</b> Level 21–30 brachten 17–22 % aufs eingesetzte Gold, Level 36–50 nur 7–11 %. Reicht das Startgold nicht, kürzt das Tool deshalb zuerst die teuren Bänder.</li>
         <li><b>Nicht zu oft laufen.</b> Billige Angebote müssen sich erst wieder sammeln. Zeigt der Tab „Läufe“ bei „Ø unter Wert“ weniger als 10 %, warte länger bis zum nächsten Lauf oder stell den Mindestgewinn höher.</li>
         <li><b>Nach dem Entzaubern: /reload, dann „Neu laden“.</b> Der Disenchant Tracker merkt sich nur die letzte Spielsitzung. Loggst du vorher neu ein, ist die Auswertung „Glück oder Pech“ für diesen Lauf weg.</li>
@@ -603,9 +603,9 @@ function updateRows(){
 function updateSummary(){
   const s = S.summe || {items:0, einsatz:0, gewinn:0, baender:0};
   $("kItems").textContent = s.items;
-  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff reicht für ~200`
-    + (!S.cfg.salvager ? "" : s.items > 215 ? " · für den Rest einen zweiten Salvager setzen"
-      : S.budget && s.items < 170 ? " · mehr Startgold nutzt ihn besser" : "");
+  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff reicht für 230+`
+    + (!S.cfg.salvager ? "" : s.items > 250 ? " · für den Rest einen zweiten Salvager setzen"
+      : S.budget && s.items < 190 ? " · mehr Startgold nutzt ihn besser" : "");
   $("kSpend").innerHTML = coins(s.einsatz);
   const gold = S.gold_jetzt && S.gold_jetzt[0];
   const B = S.budget;

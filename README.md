@@ -33,7 +33,7 @@ Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
 
 ## Tipps aus echten Läufen
 
-- Ein Salvager-Buff (15 Minuten) reicht für ~200 Items. Danach bringt jedes Item ~3s weniger, mehr als der Gewinn. Plane rund 200 Items pro Lauf.
+- Ein Salvager-Buff (15 Minuten) reicht für 230 Items und mehr. Ohne Buff bringt ein Item ~3s weniger, mehr als der Gewinn: zügig entzaubern, bei deutlich mehr Items einen zweiten Salvager setzen.
 - Level 21–30 brachten 17–22 % aufs eingesetzte Gold, Level 36–50 nur 7–11 %.
 - Nicht zu oft laufen: Billige Angebote müssen sich erst sammeln (Tab „Läufe“, „Ø unter Wert“ unter 10 % = zu oft).
 - Nach dem Entzaubern `/reload` und im Tool „Neu laden“: Der Disenchant Tracker merkt sich nur die letzte Sitzung.
