@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.4.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.4.0
+VERSION = "1.4.1"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.4.1
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -64,7 +64,7 @@ DEFAULT_CFG = {             # leere Felder sucht das Tool beim Start selbst (sie
     "skip_abgelehnt": [],      # im Spiel wieder von der Skip-Liste genommen -> nicht erneut eintragen
     "baender": [
         {"von": 16, "bis": 20, "stueck": 0, "aktiv": False},
-        {"von": 21, "bis": 25, "stueck": 150, "aktiv": True},   # zusammen 223 = ein Salvager-Buff (gemessen ~220-240)
+        {"von": 21, "bis": 25, "stueck": 125, "aktiv": True},   # zusammen 198 = ein Salvager-Buff (~200 Items)
         {"von": 26, "bis": 30, "stueck": 30, "aktiv": True},
         {"von": 31, "bis": 35, "stueck": 25, "aktiv": True},
         {"von": 36, "bis": 40, "stueck": 10, "aktiv": True},
@@ -578,7 +578,7 @@ def fit_budget(rows, cfg):
     Salvager-Lauf). Reicht das Gold nicht, bekommen die Baender mit dem meisten Gewinn pro eingesetztem Gold
     zuerst ihre volle Menge, dann die naechsten; was uebrig bleibt, fuellt billigere Baender auf.
     Gelernt am 06.12.: Level 21-30 brachten echte 17-22 % aufs Gold, Level 36-50 nur 7-11 %. Frueher wurde jedes
-    Band anteilig gekuerzt: mit 25g gab das 140 Items statt der ~220, die ein Salvager schafft.
+    Band anteilig gekuerzt: mit 25g gab das 140 Items statt der ~200, die ein Salvager schafft.
     Gibt None (von Hand) oder Infos fuer die Oberflaeche zurueck."""
     for r in rows:
         r["hoechst"] = r["stueck"]
@@ -968,7 +968,9 @@ KNAPP = 0.10             # im Schnitt weniger als 10 % unter dem Wert gekauft: z
 # (Frueher: Anteil der Items ueber 90 % des Werts. Bei 15 % Sicherheitsabstand stand da immer 0 bzw. 100 %,
 # weil der Max-Preis selbst schon 14 % unter dem Wert liegt. Der Schnitt sagt mehr.)
 SALVAGER_KOSTEN = 7000   # ~70s pro Salvager, wenn im Lauf selbst keiner gekauft wurde
-ITEMS_PRO_SALVAGER = 240  # gemessen 04./05.12.: ~200 Items in 12-14 Minuten entzaubert, Buff haelt 15 Minuten
+ITEMS_PRO_SALVAGER = 200  # Disenchant Tracker: 197 Items 100 % mit Bonus, 230 Items nur 87 % (= ~200).
+# (1.4.0 hatte 240: Die Zeitstempel in ForeverForge sind, wann die Items aus dem Briefkasten kamen,
+# nicht wann sie entzaubert wurden.)
 
 
 def de_stats(rules, prices, ilvl, salvager):

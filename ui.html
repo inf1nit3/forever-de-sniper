@@ -330,7 +330,7 @@ table.data th:first-child,table.data td:first-child{text-align:left}
       <h2>Tipps aus echten Läufen</h2>
       <p class="sub">Gelernt aus den ersten Läufen mit über 1.500 gekauften und entzauberten grünen Rüstungen.</p>
       <ol class="tips">
-        <li><b>Ein Salvager schafft ~220–240 Items.</b> Der Buff hält 15 Minuten, entzaubert werden etwa 15 Items pro Minute. Stell Startgold und Stückzahlen so ein, dass ein Lauf rund 220 Items hat. Ein zweiter Salvager kostet nur ~0,4s pro Item.</li>
+        <li><b>Ein Salvager reicht für ~200 Items.</b> Der Buff hält 15 Minuten. Was danach entzaubert wird, bringt ~3s weniger pro Item, mehr als der ganze Gewinn. Plane rund 200 Items pro Lauf, oder setz für den Rest einen zweiten Salvager.</li>
         <li><b>Billige Bänder bringen am meisten pro Gold.</b> Level 21–30 brachten 17–22 % aufs eingesetzte Gold, Level 36–50 nur 7–11 %. Reicht das Startgold nicht, kürzt das Tool deshalb zuerst die teuren Bänder.</li>
         <li><b>Nicht zu oft laufen.</b> Billige Angebote müssen sich erst wieder sammeln. Zeigt der Tab „Läufe“ bei „Ø unter Wert“ weniger als 10 %, warte länger bis zum nächsten Lauf oder stell den Mindestgewinn höher.</li>
         <li><b>Nach dem Entzaubern: /reload, dann „Neu laden“.</b> Der Disenchant Tracker merkt sich nur die letzte Spielsitzung. Loggst du vorher neu ein, ist die Auswertung „Glück oder Pech“ für diesen Lauf weg.</li>
@@ -595,6 +595,7 @@ function updateRows(){
     if (!r.wert) { was.textContent = "keine Mat-Preise im Scan"; was.className = "was chg"; }
     else if (!active || !n) { was.textContent = now ? "wird entfernt" : ""; was.className = now ? "was chg" : "was"; }
     else if (!now) { was.textContent = "neu"; was.className = "was chg"; }
+    else if (now.an === false) { was.innerHTML = `im Spiel <b>aus</b> · neu schreiben schaltet es an`; was.className = "was chg"; }
     else if (now.max !== r.max || now.stueck !== n) { was.innerHTML = `im Spiel: ${coinsTxt(now.max)} × ${now.stueck}`; was.className = "was chg"; }
     else { was.textContent = "steht so im Spiel"; was.className = "was"; }
   });
@@ -602,8 +603,9 @@ function updateRows(){
 function updateSummary(){
   const s = S.summe || {items:0, einsatz:0, gewinn:0, baender:0};
   $("kItems").textContent = s.items;
-  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff schafft ~220–240`
-    + (S.budget && S.cfg.salvager && s.items < 200 ? " · mehr Startgold nutzt ihn besser" : "");
+  $("kItemsH").textContent = `${s.baender} Bänder aktiv · ein Salvager-Buff reicht für ~200`
+    + (!S.cfg.salvager ? "" : s.items > 215 ? " · für den Rest einen zweiten Salvager setzen"
+      : S.budget && s.items < 170 ? " · mehr Startgold nutzt ihn besser" : "");
   $("kSpend").innerHTML = coins(s.einsatz);
   const gold = S.gold_jetzt && S.gold_jetzt[0];
   const B = S.budget;
@@ -1094,7 +1096,7 @@ const TOUR_STEPS = [
   {el: () => $("skipCtl"), t: "Schwache Items", p: "Manche grüne Rüstung hat ein zu niedriges Itemlevel für ihr Band und bringt weniger, als der Max-Preis kostet. Die setzt das Tool auf die <b>Skip-Liste</b> des Snipers."},
   {el: () => $("bandsCard"), t: "Level-Bänder", p: "Eine Zeile pro Bereich (benötigtes Level). <b>An</b>: Band kaufen ja/nein. <b>Mats-Wert</b>: was ein Item im Schnitt bringt (Maus drauf = Details). <b>Max-Preis</b>: so viel zahlt der Sniper höchstens. <b>Stück</b>: wie viele pro Lauf. <b>bis zu</b>: was gerade im Spiel steht."},
   {el: () => $("matsCard"), t: "Mat-Preise", p: "Mit diesen Preisen rechnet das Tool: dein Verkaufsschnitt der letzten 7 Tage, höchstens der AH-Tiefstpreis. Durchgestrichen = Tiefstpreis im AH."},
-  {el: () => $("tipsCard"), t: "Tipps", p: "Was sich in echten Läufen bewährt hat: wie viele Items ein Salvager schafft, welche Bänder am meisten pro Gold bringen und wann du laufen solltest."},
+  {el: () => $("tipsCard"), t: "Tipps", p: "Was sich in echten Läufen bewährt hat: für wie viele Items ein Salvager reicht, welche Bänder am meisten pro Gold bringen und wann du laufen solltest."},
   {el: () => $("write"), t: "In ForeverForge schreiben", p: "Trägt die Bänder in den Sniper ein, mit Sicherung und Kontrolle. Danach: einloggen, ForeverForge Auction → Tab „Sniper“ → GO."},
   {el: () => document.querySelector('.tab[data-tab="laeufe"]'), t: "Läufe", p: "Prüft jeden Sniper-Lauf: was du bezahlt hast, was die Mats wert sind und ob du <b>Pech beim Entzaubern</b> hattest oder <b>zu teuer eingekauft</b> hast."},
   {el: () => document.querySelector('.tab[data-tab="bilanz"]'), t: "Bilanz", p: "Dein echtes Gold-Plus pro Tag, verkaufte Mats und dein Sparziel, z. B. fürs Mount."},

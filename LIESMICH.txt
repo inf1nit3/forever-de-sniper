@@ -86,10 +86,10 @@ TAB "TARGETS"
 - Ist der letzte AH-Scan älter als 24 Stunden, fragt das Tool vorher nach.
 
 TIPPS AUS ECHTEN LÄUFEN (stehen auch unten im Tab "Targets")
-1. Ein Salvager schafft ~220-240 Items. Der Buff hält 15 Minuten,
-   entzaubert werden etwa 15 Items pro Minute. Stell Startgold und
-   Stückzahlen so ein, dass ein Lauf rund 220 Items hat. Ein zweiter
-   Salvager kostet nur ~0,4s pro Item.
+1. Ein Salvager reicht für ~200 Items. Der Buff hält 15 Minuten. Was
+   danach entzaubert wird, bringt ~3s weniger pro Item, mehr als der ganze
+   Gewinn. Plane rund 200 Items pro Lauf, oder setz für den Rest einen
+   zweiten Salvager.
 2. Billige Bänder bringen am meisten pro Gold: Level 21-30 brachten
    17-22 % aufs eingesetzte Gold, Level 36-50 nur 7-11 %.
 3. Nicht zu oft laufen. Billige Angebote müssen sich erst wieder sammeln.
@@ -118,7 +118,7 @@ Jeder Sniper-Lauf der letzten 7 Tage (Käufe mit weniger als 45 Minuten
 Abstand = ein Lauf), oben auswählbar. Pro Lauf:
 - Urteil in einem Satz, z. B. "Kein Pech: zu nah am Wert eingekauft".
 - Bezahlt, Mats-Wert, Gewinn und was übrig bleibt, wenn die Mats 10 %
-  billiger weggehen. Abgezogen wird ein Salvager pro ca. 240 Items (so
+  billiger weggehen. Abgezogen wird ein Salvager pro ca. 200 Items (so
   viele schafft ein 15-Minuten-Buff), zum Preis, den du im Lauf bezahlt
   hast. Mehr gekaufte Salvager zählen als Vorrat.
 - Ø unter Wert: so viel billiger als ihr Wert hast du im Schnitt gekauft.
