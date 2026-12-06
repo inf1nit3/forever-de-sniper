@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.4.1"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.4.1
+VERSION = "1.5.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.0
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -968,6 +968,10 @@ KNAPP = 0.10             # im Schnitt weniger als 10 % unter dem Wert gekauft: z
 # (Frueher: Anteil der Items ueber 90 % des Werts. Bei 15 % Sicherheitsabstand stand da immer 0 bzw. 100 %,
 # weil der Max-Preis selbst schon 14 % unter dem Wert liegt. Der Schnitt sagt mehr.)
 SALVAGER_KOSTEN = 7000   # ~70s pro Salvager, wenn im Lauf selbst keiner gekauft wurde
+SALV_AUS = 0.25          # unter 25 % des Extra-Staubs: Salvager-Buff war wohl aus. Sonst zaehlt er als an.
+# Ueber alle 3161 entzauberten Items (bis 06.12.) passte die Salvager-Rechnung auf 98 %. Ein einzelner Lauf
+# schwankt aber stark: 06.12. 57 %, obwohl der Buff die ganze Zeit an war (weniger Essenzen, mehr Splitter).
+# Darum nur an oder aus, und was dazwischen liegt, ist Glueck oder Pech.
 ITEMS_PRO_SALVAGER = 230  # beobachtet 06.12.: 230 Items alle im 15-Minuten-Buff, und er lief noch.
 # Nicht aus dem Disenchant Tracker ableiten: Der Salvager-Anteil ist eine Schaetzung aus den Mat-Mengen und
 # schwankt um ~+-15 % (er sagte 87 %, obwohl alle 230 Items den Bonus hatten). Auch nicht aus ForeverForge:
@@ -1036,15 +1040,14 @@ def _urteil(run, salvager):
     ok = bool(d.get("passt"))
     z = d.get("z", 0) if ok else 0
     punkte = []
-    salv_weg = ok and salvager and d["salvager_anteil"] < 30
+    salv_weg = ok and salvager and not d.get("salvager_an", True)
     if ok:
         if salv_weg:
             punkte.append("Beim Entzaubern kam kaum Extra-Staub. War der Salvager-Buff (15 Minuten) abgelaufen "
                           "oder stand das Lagerfeuer zu weit weg? Mit Salvager wären es etwa %s mehr gewesen."
                           % _g(d["salvager_plus"]))
-        elif salvager and d["salvager_anteil"] < 70:
-            punkte.append("Der Salvager wirkte nur bei etwa %d %% der Items. Vermutlich ist der Buff mittendrin "
-                          "abgelaufen: Er hält 15 Minuten." % d["salvager_anteil"])
+        elif salvager and d["salvager_anteil"] < 40:
+            punkte.append("Wenig Extra-Staub und Essenzen. War der Salvager-Buff die ganze Zeit an? Wenn ja, war es Pech.")
         if z <= -1:
             punkte.append("%s beim Entzaubern: %s weniger als im Schnitt. Das gleicht sich über mehrere Läufe aus."
                           % ("Viel Pech" if z <= -2 else "Pech", _g(d["erwartet"] - d["ist"])))
@@ -1091,6 +1094,38 @@ def _g(c):
     return "%ds" % round(c / 100)
 
 
+_paid_cache = {}
+
+
+def ff_purchases(cfg, since):
+    """Kaeufe des Charakters laut ForeverForge Auction (["paid"] in der Account-Datei): [(zeit, itemID, 1, kupfer)],
+    leer ohne diese Liste. Genauer als TradeSkillMaster: ein Eintrag pro Item, nichts doppelt, nichts fehlt
+    (06.12.: TSM hatte einen ganzen Lauf mit 215 Items gar nicht und in zwei Laeufen 13 bzw. 23 Items doppelt).
+    Zeit = als das Item aus der Post kam, also ein paar Minuten nach dem Kauf."""
+    p = paths(cfg)["ff_account"] if cfg.get("account") else ""
+    if not p or not os.path.exists(p):
+        return []
+    key = (p, os.path.getmtime(p))
+    if key not in _paid_cache:
+        text = read(p)
+        out = []
+        i = text.find('["paid"] = {')
+        j = text.find('["items"] = {', i) if i >= 0 else -1
+        e = _close(text, text.find("{", j)) if 0 <= j - i < 40 else None
+        if e is not None:
+            for m in re.finditer(r'\["Item-[^"]+"\] = \{([^{}]*)\}', text[j:e]):
+                kv = dict(re.findall(r'\["(\w+)"\] = "?([^",]*)"?,', m.group(1)))
+                try:
+                    out.append((int(kv["t"]), int(kv["id"]), int(kv["e"]), kv.get("s", ""), kv.get("c", "")))
+                except (KeyError, ValueError):
+                    continue
+        _paid_cache.clear()
+        _paid_cache[key] = out
+    me = cfg.get("tsm_spieler") or "?"
+    return sorted((t, iid, 1, e) for t, iid, e, src, c in _paid_cache[key]
+                  if src == "ah" and c.rsplit("-", 1)[0] == me and t >= since)
+
+
 def run_check(cfg):
     """Alle Sniper-Laeufe der letzten 7 Tage, aeltester zuerst: was gekauft wurde, was es wert ist
     (zu heutigen Preisen) und fuer den letzten Lauf, was beim Entzaubern wirklich rauskam (Disenchant Tracker)."""
@@ -1107,15 +1142,18 @@ def run_check(cfg):
         raise RuntimeError("Noch keine AH-Preise. Auktionshaus öffnen, ForeverForge-Scan abwarten, ausloggen.")
     text = read(p)
     me, since = cfg["tsm_spieler"], time.time() - RUN_DAYS * 86400
-    buys = []
+    tsm_buys = []
     for r in csv.DictReader(io.StringIO(_tsm_string(text, "r@%s@internalData@csvBuys" % cfg["tsm_realm"]))):
         try:
             iid, t, q, c = int(r["itemString"].split(":")[1]), int(r["time"]), int(r["quantity"]), int(r["price"])
         except (KeyError, ValueError, IndexError, AttributeError):
             continue
         if r.get("player") == me and r.get("source") == "Auction" and t >= since and q > 0:
-            buys.append((t, iid, q, c))
-    buys.sort()
+            tsm_buys.append((t, iid, q, c))
+    tsm_buys.sort()
+    ff = ff_purchases(cfg, since)
+    quelle = "ff" if ff else "tsm"
+    buys = ff or tsm_buys
     sales = []
     for r in csv.DictReader(io.StringIO(_tsm_string(text, "r@%s@internalData@csvSales" % cfg["tsm_realm"]))):
         try:
@@ -1135,6 +1173,8 @@ def run_check(cfg):
         bands, x_mit, x_ohne = {}, collections.Counter(), collections.Counter()
         n = paid = n_other = paid_other = paid_salv = q_salv = 0
         e_mit = v_mit = e_ohne = v_ohne = 0.0
+        if quelle == "ff":  # Salvager stehen nicht in der ForeverForge-Liste: aus TSM, bis 1 Stunde vor der Post
+            g = g + [b for b in tsm_buys if b[1] in SALVAGER_IDS and g[0][0] - 3600 <= b[0] <= g[-1][0]]
         for t, iid, q, c in g:
             if iid in SALVAGER_IDS:
                 paid_salv += c * q
@@ -1179,11 +1219,16 @@ def run_check(cfg):
         kosten = einer * max(1, round(n / ITEMS_PRO_SALVAGER)) if salv else 0
         # TSM speichert Sniper-Kaeufe manchmal doppelt (04.12.: 139g "bezahlt" bei 62g im Beutel).
         # Mehr ausgeben, als man vorher hatte plus was waehrenddessen verkauft wurde, geht nicht.
-        vorher, nachher = _gold_at(gold, g[0][0] - 60), _gold_at(gold, g[-1][0] + 120)
-        verkauft = sum(c for t, c in sales if g[0][0] - 60 <= t <= g[-1][0] + 120)
-        alles = paid + paid_other + paid_salv
-        doppelt = vorher is not None and alles > vorher + verkauft + 20000 + 0.05 * alles  # TSM rundet aufs Gold
-        runs.append(dict(start=g[0][0], ende=g[-1][0], n=n, bezahlt=paid, wert=round(wert),
+        # (Nur bei TSM als Quelle. Die Zeiten von ForeverForge sind nach dem Kauf, da passt der Goldstand nicht.)
+        g = sorted(g)
+        vorher = nachher = None
+        verkauft, doppelt = 0, False
+        if quelle == "tsm":
+            vorher, nachher = _gold_at(gold, g[0][0] - 60), _gold_at(gold, g[-1][0] + 120)
+            verkauft = sum(c for t, c in sales if g[0][0] - 60 <= t <= g[-1][0] + 120)
+            alles = paid + paid_other + paid_salv
+            doppelt = vorher is not None and alles > vorher + verkauft + 20000 + 0.05 * alles  # TSM rundet aufs Gold
+        runs.append(dict(start=g[0][0], ende=g[-1][0], n=n, bezahlt=paid, wert=round(wert), quelle=quelle,
                          gold_vorher=vorher, gold_nachher=nachher, verkauft=verkauft, doppelt=doppelt,
                          sd=round(math.sqrt(v_mit if salv else v_ohne)), rabatt=round(1 - paid / wert, 4) if wert else 0,
                          andere=n_other,
@@ -1211,10 +1256,12 @@ def run_check(cfg):
             w_mit = f * sum(k for m_, k in x_mit.items() if m_ not in SHARDS)
             w_ohne = f * sum(k for m_, k in x_ohne.items() if m_ not in SHARDS)
             a = max(0.0, min(1.0, (got - w_ohne) / (w_mit - w_ohne))) if w_mit > w_ohne else 1.0
-            erw = f * (e_ohne + a * (e_mit - e_ohne))
-            sd = math.sqrt(f * (v_ohne + a * (v_mit - v_ohne)))
+            an = a >= (SALV_AUS if salv else 1 - SALV_AUS)  # siehe SALV_AUS: nur an oder aus
+            b_ = 1.0 if an else 0.0
+            erw = f * (e_ohne + b_ * (e_mit - e_ohne))
+            sd = math.sqrt(f * (v_ohne + b_ * (v_mit - v_ohne)))
             ist = sum(k * prices[m_][0] * (1 - AH_CUT) for m_, k in det["mats"].items() if m_ in prices)
-            x = {m_: f * (x_ohne[m_] + a * (x_mit[m_] - x_ohne[m_])) for m_ in set(x_mit) | set(x_ohne)}
+            x = {m_: f * (x_ohne[m_] + b_ * (x_mit[m_] - x_ohne[m_])) for m_ in set(x_mit) | set(x_ohne)}
             mats = []
             for m_ in set(x) | set(det["mats"]):
                 k = det["mats"].get(m_, 0)
@@ -1224,10 +1271,15 @@ def run_check(cfg):
                                      wert=round(k * prices[m_][0] * (1 - AH_CUT)) if m_ in prices else None))
             mats.sort(key=lambda r: -(r["wert"] or 0))
             info.update(ist=round(ist), erwartet=round(erw), sd=round(sd), z=round((ist - erw) / sd, 2) if sd else 0,
-                        salvager_anteil=round(a * 100), salvager_plus=round(f * (e_mit - e_ohne)), mats=mats)
-            used = a >= 0.3
-            kosten = (last["salvager_kosten"] or SALVAGER_KOSTEN) if used else 0
-            last.update(salvager_kosten=kosten, gewinn=round(ist - last["bezahlt"] - kosten))
+                        salvager_anteil=round(a * 100), salvager_an=an, salvager_plus=round(f * (e_mit - e_ohne)),
+                        mats=mats)
+            kosten = (last["salvager_kosten"] or SALVAGER_KOSTEN) if an else 0
+            # Noch nicht alles entzaubert: der Rest zaehlt mit dem Schnittwert. Ein paar mehr entzaubert (Items von
+            # woanders): anteilig.
+            rest = last["n"] - det["n"]
+            ist_lauf = ist * min(1.0, last["n"] / det["n"]) + max(0, rest) * last["wert"] / last["n"]
+            info.update(rest=rest, ist_lauf=round(ist_lauf))
+            last.update(salvager_kosten=kosten, gewinn=round(ist_lauf - last["bezahlt"] - kosten))
         last["det"] = info
     for r in runs:
         r.pop("_x", None)

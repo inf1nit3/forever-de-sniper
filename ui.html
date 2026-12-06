@@ -666,17 +666,20 @@ function renderRuns(){
 }
 function renderRun(r, last){
   const end = new Date(r.ende * 1000).toTimeString().slice(0, 5);
-  $("runSub").textContent = `${whenTxt(r.start)} bis ${end} · Käufe laut TradeSkillMaster`;
+  $("runSub").textContent = `${whenTxt(r.start)} bis ${end} · ` + (r.quelle === "ff"
+    ? "Käufe laut ForeverForge, Uhrzeit = aus der Post geholt" : "Käufe laut TradeSkillMaster");
   const u = r.urteil, lab = {good: "Gut", warn: "Achtung", bad: "Schlecht"}[u.stufe];
   $("runVerdict").className = "verdict " + u.stufe;
   $("runVerdict").innerHTML = `<span class="ic">${u.stufe === "good" ? "✓" : "!"}</span><div><div class="lab">${lab}</div><h3>${esc(u.titel)}</h3>`
     + `<ul>${u.punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>`;
-  const D = r.det && r.det.passt ? r.det : null, wert = D ? D.ist : r.wert;
+  const D = r.det && r.det.passt ? r.det : null, wert = D ? (D.ist_lauf ?? D.ist) : r.wert;
   $("rPaid").innerHTML = coins(r.bezahlt);
   $("rPaidH").innerHTML = `${r.n} grüne Rüstungen${r.n ? " · Ø " + coins(r.bezahlt / r.n) : ""}`
     + (r.andere ? `<br>${r.andere} andere Items (${coins(r.andere_bezahlt)}) nicht mitgerechnet` : "");
   $("rVal").innerHTML = coins(wert);
-  $("rValH").innerHTML = D ? `wirklich bekommen · im Schnitt wären es ${coins(D.erwartet)}` : "so viel bringen die Items im Schnitt · zu heutigen Preisen";
+  $("rValH").innerHTML = D ? `wirklich bekommen · im Schnitt wären es ${coins(D.erwartet)}`
+      + (D.rest > 0 ? `<br>dazu ${D.rest} Items noch nicht entzaubert (zum Schnittwert)` : "")
+    : "so viel bringen die Items im Schnitt · zu heutigen Preisen";
   $("rProfit").innerHTML = r.doppelt ? `<span class="dim">${signC(r.gewinn)}?</span>` : `<span class="${r.gewinn >= 0 ? "up" : "down"}">${signC(r.gewinn)}</span>`;
   $("rProfitH").innerHTML = (r.n ? signC(r.gewinn / r.n) + " pro Item" : "") + (r.salvager_kosten ? ` · Salvager (${coins(r.salvager_kosten)}) abgezogen` : "")
     + (r.doppelt ? `<br><span class="warnc">unsicher: TSM hat wohl Käufe doppelt gespeichert</span>` : `<br>wenn die Mats 10 % billiger weggehen: ${signC(r.gewinn - wert * 0.1)}`);
@@ -704,11 +707,11 @@ function renderLuck(r, last){
     return;
   }
   sub.textContent = "Was beim Entzaubern rauskam, verglichen mit dem Schnitt. Etwas drüber oder drunter ist normal.";
-  const a = D.salvager_anteil;
-  const salv = a >= 70 ? "hat gewirkt" : a >= 30 ? `wirkte nur bei etwa ${a} % der Items` : "fehlte";
+  const an = D.salvager_an ?? D.salvager_anteil >= 25, fehlt = !an && S.cfg.salvager;
+  const salv = an ? "war an" : S.cfg.salvager ? "fehlte wohl (kaum Extra-Staub)" : "nicht benutzt";
   el.innerHTML = `<div class="luck"><div>${luckStrip(D)}
       <p class="luckline">Heller Bereich: So weit schwankt es normal. Zwei von drei Läufen landen darin.</p>
-      <p class="luckline">Salvager-Bonus: <b class="${a < 70 ? "warnc" : ""}">${salv}</b> · ${D.n} Items entzaubert</p>
+      <p class="luckline">Salvager-Bonus: <b class="${fehlt ? "warnc" : ""}">${salv}</b> · ${D.n} Items entzaubert</p>
       ${D.gold_start != null ? `<p class="luckline">Gold in dieser Spielsitzung: <b>${coins(D.gold_start)}</b> → <b>${coins(D.gold_ende)}</b></p>` : ""}</div>
     <div class="tablewrap" style="margin-top:0"><table class="data"><thead><tr><th>Mat</th><th>Bekommen</th><th>Im Schnitt</th><th>Wert</th></tr></thead><tbody>
       ${D.mats.map(m => `<tr><td>${esc(m.name)}</td><td>${m.bekommen}</td><td>${m.erwartet.toLocaleString("de-DE", {maximumFractionDigits: 1})}</td><td>${coins(m.wert)}</td></tr>`).join("")}
