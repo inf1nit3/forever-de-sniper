@@ -27,7 +27,7 @@ Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
 
 - Mat-Preis = Schnitt deiner eigenen Verkäufe der letzten 7 Tage (neuere zählen mehr), höchstens der Tiefstpreis im AH. Ohne eigene Verkäufe: Tiefstpreis − 10 %.
 - Wert pro Band = Durchschnitt aller grünen Rüstungen im Band (Entzaubertabelle von TSM, +50 % Extra-Staub/Essenz am Salvager, −5 % AH-Gebühr).
-- Max-Preis = Wert − 8 % (Sicherheitsabstand), aber mindestens Wert − 2s (Mindestgewinn pro Item). Was mehr abzieht, gilt: Billige Bänder brauchen den festen Mindestgewinn, teure den Prozent-Abstand.
+- Max-Preis = Wert − 8 % (Sicherheitsabstand), aber mindestens Wert − 3s (Mindestgewinn pro Item). Was mehr abzieht, gilt: Billige Bänder brauchen den festen Mindestgewinn, teure den Prozent-Abstand.
 - Ab 5s auf volle Silber gerundet (Verkäufer stellen oft genau 11s oder 10.99s ein).
 - Startgold reicht nicht für alle Bänder? Dann bekommen zuerst die Bänder ihre volle Menge, die am meisten pro Gold bringen (meist die billigen).
 
@@ -35,6 +35,7 @@ Alles Weitere: [LIESMICH.txt](LIESMICH.txt).
 
 - Ein Salvager-Buff (15 Minuten) reicht für 230 Items und mehr. Ohne Buff bringt ein Item ~3s weniger, mehr als der Gewinn: zügig entzaubern, bei deutlich mehr Items einen zweiten Salvager setzen.
 - Level 21–30 brachten 17–22 % aufs eingesetzte Gold, Level 36–50 nur 7–11 %.
+- Mindestgewinn 3s statt 2s: Level 21–25 dann 12s statt 13s Max. Mit 12s im Schnitt 21 % unter Wert gekauft, mit 13s nur 15 %, und die 150 Stück wurden trotzdem voll.
 - Nicht zu oft laufen: Billige Angebote müssen sich erst sammeln (Tab „Läufe“, „Ø unter Wert“ unter 10 % = zu oft).
 - Nach dem Entzaubern `/reload` und im Tool „Neu laden“: Der Disenchant Tracker merkt sich nur die letzte Sitzung.
 - Erst die Post abholen: TradeSkillMaster bucht Verkäufe erst danach.

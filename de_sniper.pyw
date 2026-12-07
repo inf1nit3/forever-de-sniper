@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.5.0"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.0
+VERSION = "1.5.1"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.1
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -53,7 +53,9 @@ DEFAULT_CFG = {             # leere Felder sucht das Tool beim Start selbst (sie
     "tsm_realm": "",
     "ff_realm": "",            # leer = passend zur Fraktion, sonst der Realm mit den meisten Preisen
     "marge_prozent": 8,
-    "mindestgewinn": 200,      # Kupfer: so viel soll jedes Item mindestens bringen (2s), gilt, wenn das mehr als der Abstand ist
+    "mindestgewinn": 300,      # Kupfer: so viel soll jedes Item mindestens bringen (3s), gilt, wenn das mehr als der Abstand ist
+    # (05.-07.12.: Laeufe mit 12s Max in Level 21-25 kauften im Schnitt 21 % unter Wert, mit 13s (= 2s) nur 15 %.
+    # Die 150 Stueck wurden mit 12s trotzdem voll. 3s heisst 12s Max bei ~15s Wert.)
     "salvager": True,
     "sparziel_gold": 0,
     "startgold": None,         # Gold pro Lauf; None = noch nicht gefragt, 0 = Stueckzahlen von Hand
