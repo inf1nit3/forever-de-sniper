@@ -144,7 +144,8 @@ Pro Lauf:
   ausloggen (oder /reload) und im Tool "Neu laden", bevor du dich das
   nächste Mal ausloggst.
 Gerechnet wird mit den heutigen Mat-Preisen, auch für ältere Läufe.
-Braucht Polestar (ItemDB) für die Itemlevel. Nur wenn die Käufe aus TSM
+Braucht Polestar (ItemDB) für die Itemlevel. Im Spiel darf es
+ausgeschaltet sein, das Tool liest nur die Dateien. Nur wenn die Käufe aus TSM
 kommen: Zeigt TSM mehr Käufe, als Gold da war, steht "Zahlen unsicher" dran.
 
 TAB "BILANZ"
@@ -153,11 +154,13 @@ verkauften Mats, Gold am Tagesende und dein Sparziel (z. B. Mount).
 "Gekauft laut TSM" ist nur grob: TSM speichert Sniper-Käufe teils doppelt.
 
 TAB "ADDONS"
-Zeigt ForeverForge Auction, ForeverForge, Disenchant Helper und Disenchant
-Tracker: installiert? aktuell? Der Knopf lädt die Datei von CurseForge
+Zeigt ForeverForge Auction, ForeverForge, Polestar (ItemDB), Disenchantry
+und Disenchant Tracker: installiert? aktuell? Der Knopf lädt die Datei von CurseForge
 (edge.forgecdn.net) und prüft sie. Die Versionsinfo kommt aus der
 CurseForge-App; ohne die App gibt es nur den Knopf zur CurseForge-Seite.
 Alte Addon-Ordner wandern nach Interface\AddOns-Sicherung (3 bleiben).
+Disenchantry ersetzt Disenchant Helper. Ist Disenchantry da, schiebt das
+Tool Disenchant Helper beim Start nach Interface\AddOns-Sicherung.
 Die neue Version gilt nach einem WoW-Neustart.
 
 EINSTELLUNGEN

@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.5.1"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.1
+VERSION = "1.5.2"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.2
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -1137,7 +1137,7 @@ def run_check(cfg):
     items = item_db(cfg)
     if not items:
         raise RuntimeError("Polestar (ItemDB) fehlt. Ohne Itemlevel kann der Lauf-Check nicht rechnen. "
-                           "Im Tab Addons installieren.")
+                           "Im Tab Addons installieren. Im Spiel darf es ausgeschaltet sein.")
     rules = load_rules(cfg)
     prices, _ = calc_prices(cfg)
     if not prices:
@@ -1296,8 +1296,15 @@ ADDONS = [
          text="Auktionshaus und Sniper. Hier landen die Targets aus diesem Tool."),
     dict(slug="foreverforge", name="ForeverForge", ordner="ForeverForge",
          text="Grundpaket. ForeverForge Auction läuft nur damit."),
-    dict(slug="disenchant-helper", name="Disenchant Helper", ordner="DisenchantHelper",
-         text="Entzaubert deine Taschen per Knopfdruck, Item für Item."),
+    dict(slug="polestar", name="Polestar (ItemDB)", ordner="Polestar_ItemDB",
+         text="Kennt das echte Itemlevel jeder grünen Rüstung. Der Tab „Läufe“ braucht es. Im Spiel darf es ausgeschaltet sein, das Tool liest nur die Dateien."),
+    # ersetzt: (alter Ordner, Name). Ist Disenchantry da, wandert der alte Ordner nach Interface\AddOns-Sicherung.
+    # datei: Download, falls die CurseForge-App Disenchantry nicht kennt (CurseForge-Datei 10109050).
+    dict(slug="disenchantry", name="Disenchantry", ordner="Disenchantry", ersetzt=("DisenchantHelper", "Disenchant Helper"),
+         text="Entzaubert die Taschen per Knopf oder Taste. Schützt wertvolle Items (Blacklist, Itemlevel-Grenze). Ersetzt Disenchant Helper: Den räumt das Tool weg, sobald Disenchantry da ist.",
+         datei=dict(id=10109050, name="Disenchantry-1.3.6.zip", datum="2026-12-07", groesse=114753,
+                    url="https://edge.forgecdn.net/files/10109/50/Disenchantry-1.3.6.zip",
+                    sha1="37c5c8a07d8b7c0779af05343ee0233cda5331bf", ordner=["Disenchantry"])),
     dict(slug="disenchant-tracker", name="Disenchant Tracker", ordner="DETracker",
          text="Zählt, was beim Entzaubern rauskommt, und rechnet den Gewinn."),
 ]
@@ -1351,7 +1358,7 @@ def addon_status(cfg):
     out = []
     for a in ADDONS:
         e = cf.get(a["slug"]) or {}
-        inst, latest = _file_info(e.get("installedFile")), _file_info(e.get("latestFile"))
+        inst, latest = _file_info(e.get("installedFile")), _file_info(e.get("latestFile")) or a.get("datei")
         version = toc_version(cfg, a["ordner"])
         if not version:
             status = "fehlt"
@@ -1364,6 +1371,29 @@ def addon_status(cfg):
         out.append(dict(a, version=version, status=status, neueste=latest, bild=e.get("thumbnailUrl"),
                         seite="https://www.curseforge.com/wow/addons/" + a["slug"]))
     return dict(addons=out, cf_gefunden=bool(cf), cf_stand=stand)
+
+
+def _to_backup(interface, top, stamp):
+    """Addon-Ordner nach Interface\\AddOns-Sicherung schieben. 3 Sicherungen pro Addon bleiben."""
+    backup_root = os.path.join(interface, "AddOns-Sicherung")
+    os.makedirs(backup_root, exist_ok=True)
+    shutil.move(os.path.join(interface, "AddOns", top), os.path.join(backup_root, "%s-%s" % (top, stamp)))
+    for old in sorted(glob.glob(os.path.join(backup_root, top + "-2*")))[:-3]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def retire_old_addons(cfg):
+    """Ersetzte Addons (Disenchant Helper -> Disenchantry) wegraeumen, sobald das neue da ist.
+    Der alte Ordner wandert nach Interface\\AddOns-Sicherung. Gibt die Namen der weggeraeumten zurueck."""
+    if not os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "WTF")):
+        return []
+    interface, gone = os.path.join(cfg["wow_pfad"], "Interface"), []
+    for a in ADDONS:
+        old = a.get("ersetzt")
+        if old and toc_version(cfg, a["ordner"]) and os.path.isdir(os.path.join(interface, "AddOns", old[0])):
+            _to_backup(interface, old[0], time.strftime("%Y%m%d-%H%M%S"))
+            gone.append(old[1])
+    return gone
 
 
 def install_zip(cfg, blob, folders):
@@ -1387,15 +1417,11 @@ def install_zip(cfg, blob, folders):
     os.makedirs(temp)
     try:
         zf.extractall(temp)
-        backup_root = os.path.join(interface, "AddOns-Sicherung")
         stamp = time.strftime("%Y%m%d-%H%M%S")
         for top in sorted(tops):
             dst = os.path.join(addons, top)
             if os.path.isdir(dst):
-                os.makedirs(backup_root, exist_ok=True)
-                shutil.move(dst, os.path.join(backup_root, "%s-%s" % (top, stamp)))
-                for old in sorted(glob.glob(os.path.join(backup_root, top + "-2*")))[:-3]:  # 3 Sicherungen pro Addon
-                    shutil.rmtree(old, ignore_errors=True)
+                _to_backup(interface, top, stamp)
             shutil.move(os.path.join(temp, top), dst)
     finally:
         shutil.rmtree(temp, ignore_errors=True)
@@ -1436,9 +1462,9 @@ ADDON_CHECK = [
          text="Scannt das Auktionshaus und hat den Sniper, in den das Tool die Targets schreibt."),
     dict(name="Polestar (ItemDB)", ordner="Polestar_ItemDB", slug="polestar", pflicht=False,
          text="Kennt das echte Itemlevel jeder grünen Rüstung. Macht die Werte genauer, findet schwache Items "
-              "und wird für den Tab „Läufe“ gebraucht."),
-    dict(name="Disenchant Helper", ordner="DisenchantHelper", slug="disenchant-helper", pflicht=False,
-         text="Entzaubert deine Taschen per Knopfdruck, Item für Item."),
+              "und wird für den Tab „Läufe“ gebraucht. Im Spiel darf es ausgeschaltet sein."),
+    dict(name="Disenchantry", ordner="Disenchantry", slug="disenchantry", pflicht=False,
+         text="Entzaubert die Taschen per Knopf oder Taste. Schützt wertvolle Items (Blacklist, Itemlevel-Grenze)."),
     dict(name="Disenchant Tracker", ordner="DETracker", slug="disenchant-tracker", pflicht=False,
          text="Zählt, was beim Entzaubern rauskommt. Damit zeigt der Tab „Läufe“, ob du Pech hattest."),
 ]
@@ -1779,11 +1805,13 @@ def make_handler(app):
                         st["geschrieben"] = dict(n=n, sicherung=os.path.basename(bak), skip_neu=skip_neu,
                                                  skip_weg=skip_weg)
                         return self._send(200, st)
-                    if route == "/api/addons":
-                        return self._send(200, addon_status(app.cfg))
+                    if route == "/api/addons":  # beim Start und im Tab Addons: Ersetztes gleich wegraeumen
+                        weg = retire_old_addons(app.cfg)
+                        return self._send(200, dict(addon_status(app.cfg), entfernt=weg))
                     if route == "/api/addon/install":
                         res = install_addon(app.cfg, str(data.get("slug")))
-                        return self._send(200, dict(addon_status(app.cfg), installiert=res))
+                        weg = retire_old_addons(app.cfg)
+                        return self._send(200, dict(addon_status(app.cfg), installiert=res, entfernt=weg))
                     if route == "/api/addon/seite":
                         slug = str(data.get("slug"))
                         if any(a["slug"] == slug for a in ADDONS + ADDON_CHECK):

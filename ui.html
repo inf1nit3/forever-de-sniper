@@ -884,8 +884,10 @@ $("mNo").onclick = () => $("modal").classList.remove("on");
 // ---------- Addons
 const STATUS = {aktuell: "✓ Aktuell", update: "Update da", fehlt: "Nicht installiert", unbekannt: "Version unbekannt"};
 let A = null;
+const weg = r => r && r.entfernt && r.entfernt.length
+  ? ` <b>${esc(r.entfernt.join(", "))}</b>&nbsp;ist weg, Disenchantry ersetzt es (Ordner liegt in Interface\\AddOns-Sicherung).` : "";
 async function loadAddons(){
-  try { A = await api("/api/addons"); renderAddons(); } catch(e) {}
+  try { A = await api("/api/addons"); renderAddons(); if (weg(A)) toast(weg(A).trim()); } catch(e) {}
 }
 function renderAddons(){
   if (!A) return;
@@ -915,7 +917,7 @@ function renderAddons(){
     try {
       const r = await api("/api/addon/install", {slug: b.dataset.install});
       if (r.fehler) { toast("Nicht installiert: " + esc(r.fehler), true); }
-      else { A = r; renderAddons(); toast(`<b>${esc(r.installiert.name)}</b>&nbsp;installiert (${esc(r.installiert.datei)}).${S && S.wow ? " Gilt nach einem WoW-Neustart." : ""}`); return; }
+      else { A = r; renderAddons(); toast(`<b>${esc(r.installiert.name)}</b>&nbsp;installiert (${esc(r.installiert.datei)}).${S && S.wow ? " Gilt nach einem WoW-Neustart." : ""}${weg(r)}`); return; }
     } catch(e) { toast("Programm antwortet nicht.", true); }
     b.textContent = label; all.forEach(x => x.disabled = false);
   });
@@ -1064,7 +1066,7 @@ $("wiz").addEventListener("click", async e => {
     b.disabled = true; b.textContent = "Lädt …";
     const r = await api("/api/addon/install", {slug: b.dataset.inst}).catch(() => ({fehler: "Programm antwortet nicht."}));
     if (r.fehler) toast("Nicht installiert: " + esc(r.fehler), true);
-    else toast(`<b>${esc(r.installiert.name)} installiert.</b>&nbsp;Wirkt nach einem WoW-Neustart.`);
+    else toast(`<b>${esc(r.installiert.name)} installiert.</b>&nbsp;Wirkt nach einem WoW-Neustart.${weg(r)}`);
     await wizCheck(); wizRender(); loadAddons();
   }
   else if (b.dataset.page) api("/api/addon/seite", {slug: b.dataset.page});
