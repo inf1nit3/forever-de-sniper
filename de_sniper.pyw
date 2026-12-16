@@ -37,7 +37,7 @@ import traceback
 import webbrowser
 import zlib
 
-VERSION = "1.5.2"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.2
+VERSION = "1.5.3"  # steht in Fehlermeldungen und unten in der Oberflaeche; Release-Tag auf GitHub: v1.5.3
 REPO = "inf1nit3/forever-de-sniper"
 UPDATE_ASSET = "DE-Sniper-update.zip"  # nur die Programmdateien, ohne Python
 UPDATE_FILES = ("de_sniper.pyw", "ui.html", "LIESMICH.txt", "Start.bat", "Verknuepfung-anlegen.bat", "de_sniper.ico")
@@ -439,13 +439,15 @@ def _polestar(cfg):
         items = {}
         for f in files:  # Forever.lua zuletzt: ueberschreibt die Era-Werte
             text = read(f)
-            s = text.find("DB.Register(")
-            e = text.find("\n})", s)
-            if s < 0 or e < 0:
-                continue
+            # Aeltere Polestar-Versionen: DB.Register(..., {        Zeilen: [25]="21 2 1 1 2 7 dmin1",
+            # neuere (z. B. 0.5.0.1):     DB.RegisterChunks(..., {  Zeilen: 25<Tab>21 2 1 1 2 7 dmin1
             # Eintrag: "<inv> <ilvl> <req> <quality> <class> ..." - nur der Item-Block, nicht die Quest-Liste dahinter
-            for m in re.finditer(r'\[(\d+)\]="\d+ (\d+) (\d+) (\d+) (\d+) ', text[s:e]):
-                items[int(m.group(1))] = tuple(int(x) for x in m.groups()[1:])
+            for b in re.finditer(r"DB\.Register(?:Chunks)?\(", text):
+                e = text.find("\n})", b.end())
+                if e < 0:
+                    continue
+                for m in re.finditer(r'(\d+)(?:\]="|\t)\d+ (\d+) (\d+) (\d+) (\d+) ', text[b.end():e]):
+                    items[int(m.group(1))] = tuple(int(x) for x in m.groups()[1:])
         by_req = collections.defaultdict(list)
         for iid, (ilvl, req, quality, cls) in items.items():
             if quality == 2 and cls == 4:  # gruen, Ruestung
@@ -1135,6 +1137,9 @@ def run_check(cfg):
     if not os.path.exists(p):
         raise RuntimeError("Keine TradeSkillMaster-Daten. Einmal mit dem Verzauberer einloggen und wieder ausloggen.")
     items = item_db(cfg)
+    if not items and os.path.isdir(os.path.join(cfg.get("wow_pfad") or "?", "Interface", "AddOns", "Polestar_ItemDB")):
+        raise RuntimeError("Polestar (ItemDB) ist da, aber das Tool kann die Datei nicht lesen. Wahrscheinlich hat "
+                           "Polestar sein Format geändert. DE-Sniper aktualisieren.")
     if not items:
         raise RuntimeError("Polestar (ItemDB) fehlt. Ohne Itemlevel kann der Lauf-Check nicht rechnen. "
                            "Im Tab Addons installieren. Im Spiel darf es ausgeschaltet sein.")
@@ -1797,7 +1802,8 @@ def make_handler(app):
                         rows = compute(app.cfg, rules, prices)
                         bak, n = write_targets(app.cfg, rows)
                         skip_neu = skip_weg = 0
-                        if skip_ids(app.cfg) is not None:
+                        # ohne lesbare Itemlevel ist unbekannt, was schwach ist: Liste dann nicht anfassen (nicht leeren)
+                        if skip_ids(app.cfg) is not None and (band_ilvls(app.cfg) or not app.cfg.get("skip_schwache")):
                             weak = sorted({i for r in rows for i in r.get("schwach_ids") or []})
                             skip_neu, skip_weg = write_skip(app.cfg, weak)
                         save_cfg(app.cfg)
